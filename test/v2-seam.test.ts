@@ -7,7 +7,7 @@ import { getOrCreateUser, updateUser } from "../src/adapters/d1/v2Users";
 import { miniAppIdentity, shareIdentity } from "../src/webapp/auth";
 import { codeFor, handleV2Api } from "../src/webapp/v2Api";
 import { handleSettingsApi } from "../src/webapp/settingsApi";
-import { legacyRouteFor, v2RouteFor } from "../src/webapp/routes";
+import { v2RouteFor } from "../src/webapp/routes";
 import { retryableFor } from "../src/contracts/v2";
 import type { Env } from "../src/types";
 
@@ -85,19 +85,13 @@ test("retryableFor: throttling, outages and a missing session retry, request err
   }
 });
 
-test("one routing table: v2 and legacy readers agree on the same entries", () => {
-  // Whole segments only on the v2 side.
+test("one routing table: v2 paths match whole segments and the more specific entry wins", () => {
   assert.equal(v2RouteFor("/api/v2/workoutX"), null);
   assert.equal(v2RouteFor("/api/v2/trainer/invite")?.legacyPath, "/api/trainer/invite");
-  // The more specific entry wins over the trainer prefix on both readers.
+  assert.equal(v2RouteFor("/api/v2/trainer/invite")?.route.path, "/api/trainer/invite");
   assert.equal(v2RouteFor("/api/v2/trainer/profile")?.route.path, "/api/trainer/profile");
-  assert.equal(legacyRouteFor("/api/trainer/profile")?.path, "/api/trainer/profile");
-  // Legacy dispatch keeps its match modes: exact paths do not catch subpaths, prefixes do.
-  assert.equal(legacyRouteFor("/api/records/extra"), null);
-  assert.equal(legacyRouteFor("/api/trainer/invite")?.path, "/api/trainer", "falls through to the trainer prefix, as before");
-  assert.equal(legacyRouteFor("/api/workout/today")?.path, "/api/workout");
-  // v2-only routes are not on the unversioned surface.
-  assert.equal(legacyRouteFor("/api/squads"), null);
+  assert.equal(v2RouteFor("/api/v2/trainer/clients")?.route.path, "/api/trainer", "falls back to the trainer prefix");
+  assert.equal(v2RouteFor("/api/workout/today"), null, "only /api/v2 paths are routed");
 });
 
 test("t() vars are escaped once: a name with an ampersand reaches Telegram as &amp; (not &amp;amp;)", async () => {

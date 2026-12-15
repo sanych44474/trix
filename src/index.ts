@@ -11,7 +11,6 @@ import { buildOwnerMetrics } from "./features/owner/ownerMetrics";
 import { ownerUsersData } from "./features/owner/ownerReport";
 import { buildPlanDocRaw } from "./features/plan/planBuild";
 import { pingIncompleteOnboarding } from "./bot/onboarding";
-import { checkCronHeartbeat } from "./schedulerJobs/global";
 import { runSchedule } from "./scheduler";
 import { healthcheckDue, pingHealthcheck } from "./adapters/monitoring/healthchecks";
 import { handleBroadcastBatch, type BroadcastMessage } from "./features/owner/broadcastQueue";
@@ -22,14 +21,9 @@ import { bumpEvent } from "./adapters/d1/v2Analytics";
 import { deleteSetting, getSetting, markUpdateSeen, pingDb, setSetting } from "./adapters/d1/v2Admin";
 import { setActivePlan } from "./adapters/d1/v2Plans";
 import { getUser, updateUser } from "./adapters/d1/v2Users";
-import { miniAppUser } from "./webapp/auth";
 import { verifyVideoOpen } from "./domain/videoLink";
-import { buildDashboardPayload } from "./adapters/d1/dashboardReader";
-import { handlePhotoApi } from "./webapp/miscApi";
-import { legacyRouteFor } from "./webapp/routes";
 import { serveStoryImage } from "./adapters/r2/storyMedia";
 import { handleStravaCallback, handleStravaConnectPost } from "./webapp/stravaApi";
-import { handleQuickLogApi } from "./webapp/quickLogApi";
 import { handleV2Api } from "./webapp/v2Api";
 import { handleEmailAuth } from "./webapp/emailAuth";
 import { handleApkDownload, handleAppConfig } from "./webapp/appConfig";
@@ -37,7 +31,7 @@ import { handleProviderAuth } from "./webapp/providerAuth";
 import { handlePushApi } from "./webapp/pushApi";
 import { logError, logInfo, runWithRequestId, withHeader } from "./log";
 import { secretMatches } from "./domain/secrets";
-import { expensiveBucket, withinLimit } from "./adapters/rateLimit/limits";
+import { withinLimit } from "./adapters/rateLimit/limits";
 import type { Env } from "./types";
 
 
@@ -233,39 +227,10 @@ async function handleFetch(req: Request, env: Env, ctx: ExecutionContext, url: U
       return handleV2Api(req, url, env, ctx);
     }
 
-    // Everything below under /api/ is the unversioned surface the retired legacy shell called.
-    // ADR-0006 removes it after 2026-12-31 unless traffic remains; this line is that evidence.
-    if (url.pathname.startsWith("/api/")) logInfo("legacy_api_hit", { path: url.pathname, method: req.method });
-
-    // The unversioned twins of the throttled v2 POSTs (settings exports, feedback, photo upload) get
-    // the same per-user limit; without it the old paths were an unthrottled way around it.
-    const legacyBucket = url.pathname.startsWith("/api/") ? expensiveBucket(req.method, `/api/v2${url.pathname.slice(4)}`) : null;
-    if (legacyBucket) {
-      const user = await miniAppUser(req, url, env).catch(() => null);
-      if (user && !(await withinLimit(env, "expensive", `${legacyBucket}:${user._id}`))) {
-        return new Response("too many requests", { status: 429, headers: { "retry-after": "60" } });
-      }
+    // The unversioned /api/* surface the retired legacy shell called is removed (ADR-0006).
+    if (url.pathname.startsWith("/api/")) {
+      return Response.json({ error: { code: "not_found", message: "Route not found", retryable: false } }, { status: 404 });
     }
-
-    // Mini App handlers: one table (webapp/routes.ts), the same one the /api/v2 seam reads.
-    const miniAppRoute = legacyRouteFor(url.pathname);
-    if (miniAppRoute) return miniAppRoute.handler(req, url, env);
-
-    if (url.pathname === "/api/photo") return handlePhotoApi(req, url, env, ctx);
-
-    // Mini App data: initData-authenticated JSON for the dashboard charts.
-    if (req.method === "GET" && url.pathname === "/api/dashboard") {
-      const user = await miniAppUser(req, url, env);
-      if (!user) return new Response("unauthorized", { status: 401 });
-      // Dead-man switch for the cron rides the hottest fetch path (detached, never blocks).
-      ctx.waitUntil(checkCronHeartbeat(env));
-      const payload = await buildDashboardPayload(env.DB, user);
-      logInfo("dashboard_loaded", {}); // docs/slos.md's practical "Mini App opened" proxy
-      return Response.json(payload, { headers: { "cache-control": "no-store" } });
-    }
-
-    // Mini App quick-log shares its use case with the versioned API.
-    if (req.method === "POST" && url.pathname === "/api/log") return handleQuickLogApi(req, url, env);
 
     if (req.method === "POST" && url.pathname === "/webhook") {
       // Verify the secret header Telegram echoes back.

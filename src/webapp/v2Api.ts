@@ -189,9 +189,8 @@ async function handleV2ApiInner(req: Request, url: URL, env: Env, ctx: Execution
     if (!user) {
       return Response.json({ error: { code: "unauthorized", message: "Authentication required", retryable: retryableFor("unauthorized") } }, { status: 401 });
     }
-    // Dead-man switch for the cron rides the hottest fetch path (detached, never blocks). The
-    // legacy /api/dashboard branch in index.ts has always done this, but every user is on the v2
-    // client now (V2_APP_ENABLED), so without this the alert could no longer fire at all.
+    // Dead-man switch for the cron rides the hottest fetch path (detached, never blocks). This is
+    // the only place it runs since the unversioned /api/dashboard was removed (ADR-0006).
     ctx.waitUntil(checkCronHeartbeat(env));
     try {
       const payload = await buildDashboardPayload(env.DB, user);
