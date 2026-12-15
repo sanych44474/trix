@@ -55,7 +55,7 @@ timestamps. Analytics Engine receives only values admitted by the `src/log.ts` a
 
 | Event | Source |
 |---|---|
-| `app_open`, `dashboard_loaded`, `session_started` | Bot start, Mini App dashboard load, and shared presence adapter. |
+| `app_open`, `session_started` | Bot start and shared presence adapter. (`dashboard_loaded` was logged only by the unversioned `/api/dashboard`, removed per ADR-0006; `/api/v2/dashboard` does not emit it.) |
 | `onboarding_completed`, `first_plan_ready` | Onboarding and plan activation flows. Funnel counters `funnel_onboarding_started` / `funnel_onboarding_finished` are bumped in `v2_analytics_events` by both the bot wizard and the Mini App form. |
 | `first_workout_completed`, `workout_completed` | Shared workout completion flow. |
 | `nutrition_logged`, `checkin_submitted`, `photo_uploaded` | Bot and Mini App logging paths. |
@@ -72,8 +72,8 @@ in Grafana.
 
 | Signal | Threshold or check | Repository status |
 |---|---|---|
-| Worker availability | `GET /health` returns 200. | Covered by post-deploy `scripts/smoke.mjs`; no scheduled HTTP monitor is defined here. |
-| D1 availability | `GET /health/db` returns 200 with `ok: true`. | Covered by post-deploy smoke. `scripts/verify-schema.mjs` checks expected tables and added columns. |
+| Worker availability | `GET /health` returns 200. | Post-deploy `scripts/smoke.mjs`, plus `.github/workflows/uptime.yml` every 15 minutes (3 tries); a failed run emails the owner through GitHub, independent of the Worker and the bot. |
+| D1 availability | `GET /health/db` returns 200 with `ok: true`. | Covered by post-deploy smoke and the 15-minute uptime probe. `scripts/verify-schema.mjs` checks expected tables and added columns. |
 | Worker HTTP failures | More than 1% non-2xx responses over 5 minutes. | Request records already reach Analytics Engine. No versioned Grafana query, alert rule, or notification route is present. |
 | Cron liveness | Successful cron run every 5 minutes. | `HEALTHCHECK_PING_URL` optionally pings Healthchecks.io every 5 minutes and fails immediately; the in-app owner alert fires after a 10-minute heartbeat gap when a request arrives. Confirm the external check is configured in production. |
 | Auth regression | Bad webhook, admin, and Mini App credentials remain rejected. | Negative cases are in the post-deploy smoke script. No scheduled auth probe is defined here. |
@@ -93,5 +93,7 @@ in Grafana.
 4. Add D1 request/billing metrics from Cloudflare account analytics. Add an AI cost estimate only
    after input/output tokens and a dated, reviewable model-price table are available.
 5. Schedule a production recovery exercise under the [D1 recovery runbook](runbooks/d1-recovery.md).
-   The local synthetic SQL import sanity check passes; Time Travel restore is an in-place live
+   A nightly encrypted backup (`d1-backup.yml`, 30-day artifact retention) is restored into a local D1 and
+   schema-checked on every run; the owner must still add its secrets and confirm the proposed RPO 24 h /
+   RTO 4 h. The local synthetic SQL import sanity check passes; Time Travel restore is an in-place live
    database mutation and needs explicit approval.

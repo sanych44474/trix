@@ -1,0 +1,118 @@
+name: D1 backup
+
+# Nightly export of the production D1 database, stored as an ENCRYPTED GitHub Actions artifact for
+# 30 days. The repository is public, so artifacts are readable by anyone who can read it: the SQL
+# dump holds personal data and is never uploaded in plaintext. It is gzip-compressed, then
+# encrypted with GnuPG (AES256, symmetric) using the BACKUP_PASSPHRASE secret, and only the
+# encrypted file is uploaded.
+#
+# The job uses the `backup` environment, which must have NO required reviewers (a reviewer gate
+# would hold every nightly run). The `production` environment is deliberately not used here.
+# The export is read-only against production. Every run then proves the backup restorable by
+# decrypting the encrypted copy and importing it into a LOCAL D1, followed by the schema check.
+# A failed run emails the repository owner through GitHub, independent of the Worker and the bot.
+#
+# Environment `backup` secrets: CLOUDFLARE_API_TOKEN (D1 read scope only), CLOUDFLARE_ACCOUNT_ID,
+# D1_DATABASE_ID, BACKUP_PASSPHRASE. Repository (or `backup`) variable: WORKER_URL.
+# See docs/runbooks/d1-recovery.md.
+on:
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: d1-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Export, encrypt, verify restore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: backup
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node and install dependencies
+        uses: ./.github/actions/node-deps
+
+      - name: Inject deployment configuration
+        uses: ./.github/actions/wrangler-config
+        with:
+          d1-database-id: ${{ secrets.D1_DATABASE_ID }}
+          worker-url: ${{ vars.WORKER_URL }}
+
+      - name: Export production database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/backup"
+          npx wrangler d1 export trix --remote --output "$RUNNER_TEMP/backup/trix.sql"
+          if [ ! -s "$RUNNER_TEMP/backup/trix.sql" ]; then
+            echo "::error::D1 export is empty"
+            exit 1
+          fi
+          if ! grep -q 'CREATE TABLE' "$RUNNER_TEMP/backup/trix.sql"; then
+            echo "::error::D1 export holds no CREATE TABLE statement"
+            exit 1
+          fi
+
+      - name: Compress and encrypt
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BACKUP_PASSPHRASE}" ]; then
+            echo "::error::BACKUP_PASSPHRASE secret is not set for the backup environment"
+            exit 1
+          fi
+          cd "$RUNNER_TEMP/backup"
+          gzip -9 trix.sql
+          mkdir -p "$RUNNER_TEMP/upload"
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback \
+            --symmetric --cipher-algo AES256 --passphrase-fd 0 \
+            --output "$RUNNER_TEMP/upload/trix-d1-${GITHUB_RUN_ID}.sql.gz.gpg" trix.sql.gz
+          test -s "$RUNNER_TEMP/upload/trix-d1-${GITHUB_RUN_ID}.sql.gz.gpg"
+          # Only the encrypted file lives in the upload directory; the plaintext is removed.
+          rm -f trix.sql.gz trix.sql
+          ls -l "$RUNNER_TEMP/upload"
+
+      # Uploaded before the restore check so a good backup is kept even if the check fails.
+      - name: Upload encrypted backup
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: d1-backup-${{ github.run_id }}
+          path: ${{ runner.temp }}/upload/*.gpg
+          retention-days: 30
+          if-no-files-found: error
+
+      # Restore check: decrypt the encrypted copy and import it into a LOCAL D1. Production is not
+      # touched (no Cloudflare credentials in this step's environment).
+      - name: Decrypt and import into local D1
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/restore"
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback \
+            --decrypt --passphrase-fd 0 \
+            --output "$RUNNER_TEMP/restore/trix.sql.gz" "$RUNNER_TEMP/upload/trix-d1-${GITHUB_RUN_ID}.sql.gz.gpg"
+          gunzip "$RUNNER_TEMP/restore/trix.sql.gz"
+          test -s "$RUNNER_TEMP/restore/trix.sql"
+          rm -rf .wrangler/state
+          npx wrangler d1 execute trix --local --file "$RUNNER_TEMP/restore/trix.sql"
+
+      - name: Verify restored schema
+        run: node scripts/verify-schema.mjs --local
+
+      - name: Remove plaintext restore
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/restore" "$RUNNER_TEMP/backup"
