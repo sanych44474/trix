@@ -6,6 +6,7 @@ import { sanitizeProgression, withCap } from "../domain/progressionPrefs";
 import { pingOther } from "../notify/notify";
 import { appMarkup } from "../notify/appKeyboard";
 import { buildExportJson, buildExportMd } from "../features/export/exportData";
+import { deliverExportPhotos } from "../features/export/exportPhotos";
 import { resolveWaitlistNudge } from "../features/trainer/trainer";
 import { deleteUserData } from "../adapters/d1/v2Account";
 import { getOwnerChatId } from "../adapters/d1/v2Admin";
@@ -179,15 +180,21 @@ export async function handleSettingsApi(req: Request, url: URL, env: Env): Promi
       });
       return Response.json(fb.body, { status: fb.status });
     } else if (action === "export") {
-      const md = await buildExportMd(env.DB, user);
+      // In chat delivery the photos go first (they are the user's own, to their own chat), so the
+      // file can say how many arrived. A download carries no photos.
+      const toChat = !wantsDownload(user, body);
+      const photosSent = toChat ? await deliverExportPhotos(env, user) : undefined;
+      const md = await buildExportMd(env.DB, user, { photosSent });
       if (!md) return Response.json({ ok: false, reason: "empty" });
-      if (wantsDownload(user, body)) return download("hack-limits-export.md", "text/markdown; charset=utf-8", md);
+      if (!toChat) return download("hack-limits-export.md", "text/markdown; charset=utf-8", md);
       const ok = await tgSendDocument(env, user.chatId, "trix-export.md", md, t(lang, "export_caption"));
       return Response.json({ ok });
     } else if (action === "export_json") {
-      const json = await buildExportJson(env.DB, user);
+      const toChat = !wantsDownload(user, body);
+      const photosSent = toChat ? await deliverExportPhotos(env, user) : undefined;
+      const json = await buildExportJson(env.DB, user, { photosSent });
       if (!json) return Response.json({ ok: false, reason: "empty" });
-      if (wantsDownload(user, body)) return download("hack-limits-export.json", "application/json; charset=utf-8", json);
+      if (!toChat) return download("hack-limits-export.json", "application/json; charset=utf-8", json);
       const ok = await tgSendDocument(env, user.chatId, "trix-export.json", json, t(lang, "export_json_caption"), "application/json");
       return Response.json({ ok });
     } else if (action === "leaveTrainer") {
