@@ -6,6 +6,8 @@ import { api } from "./api";
 import { t, type Lang } from "./i18n";
 import { flushQueue, OFFLINE_SAVES_KEY, readQueue } from "./logic/offlineSaves";
 import { mirrorToDevice, restoreFromDevice } from "./logic/deviceStorage";
+import { flushEvents } from "./logic/saveStatus";
+import { track } from "./logic/track";
 
 export function OfflineSync({ lang }: { lang: Lang }) {
   const [pending, setPending] = useState(() => { try { return readQueue(localStorage).length; } catch { return 0; } });
@@ -19,8 +21,13 @@ export function OfflineSync({ lang }: { lang: Lang }) {
       if (busy.current || !navigator.onLine) { try { setPending(readQueue(localStorage).length); } catch { /* storage is optional */ } return; }
       busy.current = true;
       try {
+        const sentDates: string[] = [], droppedDates: string[] = [];
         const r = await flushQueue(localStorage, (q) =>
-          api("/api/v2/workout/save", { method: "POST", idempotencyKey: q.key, body: JSON.stringify(q.body) }).then(() => undefined));
+          api("/api/v2/workout/save", { method: "POST", idempotencyKey: q.key, body: JSON.stringify(q.body) }).then(() => undefined),
+        (q, outcome) => (outcome === "sent" ? sentDates : droppedDates).push(q.date));
+        // The logger turns its "Waiting for connection" into Saved or Needs attention.
+        if (sentDates.length || droppedDates.length) window.dispatchEvent(new CustomEvent("trix:offline-flushed", { detail: { sentDates, droppedDates } }));
+        flushEvents({ sentDates, droppedDates }).forEach(track);
         setPending(r.remaining);
         if (r.sent) setSent((n) => n + r.sent);
         if (r.dropped) setDropped((n) => n + r.dropped);

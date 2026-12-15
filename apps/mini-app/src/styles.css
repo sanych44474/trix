@@ -933,3 +933,12 @@ button { cursor: pointer; }
 .voice-button.recording::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 4px rgba(255,111,111,.22); pointer-events: none; animation: glow-pulse 1.2s ease-in-out infinite; }
 .client-context { display: grid; gap: 3px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }.client-context small { color: var(--muted); font-size: 12px; line-height: 1.4; }.client-context strong { color: var(--text); font-weight: 600; }.client-context .client-context-gap { color: var(--warn-ink); }
 .client-log-actions { margin: 0 0 12px; }.client-log-actions .button { flex: 1 1 0; min-width: 0; }.tlog-proposal { display: grid; gap: 8px; margin-top: 12px; padding: 12px; border-radius: 12px; background: rgba(0,0,0,.12); }.tlog-proposal ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.5; }.client-log textarea { width: 100%; }
+/* Logger: the same set of the last session under each row, and the save indicator in the dock. */
+.set-row-v2 .set-last { grid-column: 2 / -1; margin: -12px 0 8px; overflow: hidden; color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.set-last-edit { margin: 0 0 6px 52px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.save-state { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.save-state small { flex: 1 1 auto; }
+.save-state[data-state="saved"] small { color: var(--good-ink); }
+.save-state[data-state="queued"] small { color: var(--warn-ink); }
+.save-state[data-state="attention"] small { color: var(--bad-ink); font-weight: 700; }
+.save-state .text-button { flex: 0 0 auto; min-height: 32px; font-size: 12px; font-weight: 700; }

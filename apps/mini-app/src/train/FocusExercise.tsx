@@ -12,6 +12,7 @@ import type { RestPrefs } from "../logic/rest";
 import { isOutlierWeight, isSetFilled, plannedSetsFor, type LoggerExercise, type LoggerSet } from "../logic/logger";
 import { Icon } from "../icons";
 import { startsRest } from "../logic/loggerOrder";
+import { lastSetHints } from "../logic/lastSet";
 
 const REST_CHOICES = [45, 60, 90, 120, 180];
 const RPE_CHOICES = [6, 7, 8, 9, 10];
@@ -135,6 +136,9 @@ export function FocusExercise(props: FocusExerciseProps) {
   const mainHead = main === "reps" ? t(lang, "field_reps") : main === "seconds" ? t(lang, "field_seconds") : t(lang, "field_meters");
   const target = exercise.planSets ? `${exercise.planSets}${exercise.planWeight && exercise.planWeight !== "—" ? ` · ${exercise.planWeight}` : ""}` : t(lang, "exercise_sets_line", { n: exercise.sets, detail: reps ? t(lang, "controlled_reps") : t(lang, "measured_effort") });
   const hint = cue(exercise.technique);
+  // The same set of the last session, under each row, without tapping "Repeat last".
+  const lastHints = lastSetHints(exercise, rows, { kg: t(lang, "ph_kg"), sec: t(lang, "ph_sec"), m: t(lang, "ph_m"), bw: "BW" }, lang)
+    .map((set) => (set ? t(lang, "train_last_hint", { set }) : null));
   const muscles = musclesForExercise(exercise.name) ?? (exercise.planName ? musclesForExercise(exercise.planName) : null);
 
   return (
@@ -227,16 +231,18 @@ export function FocusExercise(props: FocusExerciseProps) {
                 <label className="set-field"><input ref={mainInput} type="text" inputMode={main === "meters" ? "decimal" : "numeric"} name={`set-${main}`} enterKeyHint="done" {...noAutofill} onKeyDown={onEnter(main)} aria-label={mainHead} value={editing.text?.[main] ?? fmt(lang, v[main] ?? 0)} onFocus={selectAll} onClick={selectAll} onChange={(e) => type(main, e.target.value)} />{unitMain && <span>{unitMain}</span>}</label>
                 <button type="button" className="set-ok primary" disabled={!(v[main] ?? 0)} onClick={() => commit(i, v)} aria-label={t(lang, "set_done_btn")}><Icon name="check" /></button>
               </div>
+              {lastHints[i] && <p className="set-last-edit num">{lastHints[i]}</p>}
               {reps && isOutlierWeight(exercise, v.weight ?? 0) && <p className="set-warn" role="status">{t(lang, "train_weight_outlier", { kg: fmt(lang, v.weight ?? 0) })}</p>}
               </Fragment>
             );
           }
           return (
             <div key={i} className={isDone ? "set-row-v2 done" : i === firstOpen ? "set-row-v2 next" : "set-row-v2"} role="row">
-              <button type="button" className="set-cells" onClick={() => props.onDraft({ row: i, set: seed(i) })} aria-label={t(lang, "set_edit_aria", { n: i + 1 })}>
+              <button type="button" className="set-cells" onClick={() => props.onDraft({ row: i, set: seed(i) })} aria-label={lastHints[i] ? `${t(lang, "set_edit_aria", { n: i + 1 })}. ${lastHints[i]}` : t(lang, "set_edit_aria", { n: i + 1 })}>
                 <span className="set-n">{i + 1}</span>
                 {reps && <span className="num">{shown.weight ? <>{fmt(lang, shown.weight)}<small>{t(lang, "ph_kg")}</small></> : <small>BW</small>}</span>}
                 <span className="num">{fmt(lang, shown[main] ?? 0)}{unitMain && <small>{unitMain}</small>}{isDone && shown.rpe ? <small> · RPE {shown.rpe}</small> : null}</span>
+                {lastHints[i] && <span className="set-last num" aria-hidden="true">{lastHints[i]}</span>}
               </button>
               <button type="button" className={isDone ? "set-ok on" : "set-ok"} onClick={() => (isDone ? undo(i) : commit(i, seed(i)))} aria-label={isDone ? t(lang, "set_undo_aria", { n: i + 1 }) : t(lang, "set_done_btn")} aria-pressed={isDone}>{isDone && <Icon name="check" />}</button>
             </div>

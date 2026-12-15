@@ -8,7 +8,9 @@ import app.hacklimits.shared.data.WorkoutHistoryItem
 import app.hacklimits.shared.workout.logic.LoggerExercise
 import app.hacklimits.shared.workout.logic.LoggerSet
 import app.hacklimits.shared.workout.logic.RestPrefs
+import app.hacklimits.shared.workout.logic.SaveStatus
 import app.hacklimits.shared.workout.logic.SessionClock
+import app.hacklimits.shared.workout.logic.saveStatus
 
 /** One set row being typed in: its numbers, and the text as typed ("62," on the way to "62,5"). */
 data class RowDraft(val row: Int, val set: LoggerSet, val text: Map<String, String> = emptyMap())
@@ -96,6 +98,7 @@ data class LoggerUi(
     val drafted: Boolean = false, // there is unsaved work
     val savedAtMs: Long? = null,
     val queued: Boolean = false, // saved on the phone, waiting for the network
+    val saveFailed: Boolean = false, // the server refused the save: "Needs attention"
     val pendingSyncCount: Int = 0,
     val needsAttentionCount: Int = 0,
     val legacyDataNeedsReview: Boolean = false,
@@ -148,4 +151,12 @@ data class LoggerUi(
             dayLogged -> DockAction.Update
             else -> DockAction.Finish
         }
+
+    /** The dock's save indicator, from the offline queue counts and the save in flight. */
+    fun saveIndicator(): SaveStatus? = saveStatus(
+        saving = saving,
+        failed = saveFailed || needsAttentionCount > 0,
+        queued = queued && pendingSyncCount > 0,
+        saved = saved,
+    )
 }

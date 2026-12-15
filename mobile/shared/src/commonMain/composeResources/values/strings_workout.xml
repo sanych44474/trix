@@ -14,7 +14,6 @@
     <string name="wk_dock_draft_synced">Draft saved</string>
     <string name="wk_dock_not_started">No sets yet</string>
     <string name="wk_dock_saved_at">✓ Saved at %1$s</string>
-    <string name="wk_dock_saved_offline">On this phone — syncs when online</string>
     <string name="wk_exercise_more_aria">More actions</string>
     <string name="wk_exercise_sets_line">%1$s sets · %2$s</string>
     <string name="wk_feel_question">How did it go?</string>

@@ -140,3 +140,16 @@ test("wiring: an online save dequeues its date, and a refused offline save is sh
   assert.match(sync, /if \(r\.dropped\) setDropped/);
   assert.match(sync, /t\(lang, "offline_dropped", \{ n: dropped \}\)/);
 });
+
+test("flushQueue: reports each queued save sent or dropped, with its date", async () => {
+  const s = memStore();
+  enqueueSave(s, save("a", "2026-10-01"));
+  enqueueSave(s, save("b", "2026-10-02"));
+  enqueueSave(s, save("c", "2026-10-03"));
+  const outcomes: string[] = [];
+  await flushQueue(s, async (q) => {
+    if (q.key === "b") throw httpErr(400); // refused for good
+    if (q.key === "c") throw httpErr(503); // stays queued: not reported
+  }, (q, outcome) => outcomes.push(`${q.date}:${outcome}`));
+  assert.deepEqual(outcomes, ["2026-10-01:sent", "2026-10-02:dropped"]);
+});

@@ -14,7 +14,6 @@
     <string name="wk_dock_draft_synced">Чернетку збережено</string>
     <string name="wk_dock_not_started">Ще без підходів</string>
     <string name="wk_dock_saved_at">✓ Збережено о %1$s</string>
-    <string name="wk_dock_saved_offline">На телефоні — надішлю з мережею</string>
     <string name="wk_exercise_more_aria">Більше дій</string>
     <string name="wk_exercise_sets_line">%1$s підходи · %2$s</string>
     <string name="wk_feel_question">Як пройшло?</string>

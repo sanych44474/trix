@@ -4,6 +4,7 @@ import { t, type Lang } from "../i18n";
 import { fmtDuration } from "../logic/rest";
 import { sessionElapsedSec, type SessionClock } from "../logic/logger";
 import { useTyping } from "../useTyping";
+import type { SaveStatus } from "../logic/saveStatus";
 
 export type SyncState = "idle" | "pending" | "synced" | "offline";
 
@@ -24,7 +25,7 @@ function hhmm(epochMs: number): string {
  * confirmation rendered at the very top, so a successful save looked like nothing happened --
  * and got tapped three more times.
  */
-export function SaveDock({ lang, action, saving, disabled, savedAt, drafted, sync, queued, clock, filledSets, restBar, onPress }: {
+export function SaveDock({ lang, action, saving, disabled, savedAt, drafted, sync, saveState, clock, filledSets, restBar, onPress, onRetry }: {
   lang: Lang;
   action: DockAction;
   saving: boolean;
@@ -32,11 +33,13 @@ export function SaveDock({ lang, action, saving, disabled, savedAt, drafted, syn
   savedAt: number | undefined;
   drafted: boolean;
   sync: SyncState;
-  queued?: boolean;
+  /** Saving… / Waiting for connection / Needs attention / Saved (logic/saveStatus.ts). */
+  saveState: SaveStatus | null;
   clock: SessionClock | undefined;
   filledSets: number;
   restBar: React.ReactNode;
   onPress: () => void;
+  onRetry: () => void;
 }) {
   // Inside Telegram the action moves to the native bottom button (outside the webview, always
   // visible, looks like Telegram itself); the dock keeps the timer and the save status. The
@@ -59,11 +62,13 @@ export function SaveDock({ lang, action, saving, disabled, savedAt, drafted, syn
   }, [running]);
 
   const elapsed = sessionElapsedSec(clock, running ? now : Date.now());
-  const status = saving
+  const status = saveState === "saving"
     ? t(lang, "saving_ellipsis")
-    : action.kind === "saved" && queued
-      ? t(lang, "dock_saved_offline")
-      : action.kind === "saved" && savedAt
+    : saveState === "attention"
+      ? t(lang, "save_state_attention")
+      : saveState === "queued"
+      ? t(lang, "save_state_queued")
+      : saveState === "saved" && savedAt
       ? t(lang, "dock_saved_at", { time: hhmm(savedAt) })
       : drafted
         ? sync === "synced" ? t(lang, "dock_draft_synced") : sync === "offline" ? t(lang, "dock_draft_offline") : t(lang, "dock_draft_local")
@@ -82,10 +87,14 @@ export function SaveDock({ lang, action, saving, disabled, savedAt, drafted, syn
   return (
     <div className="train-dock" hidden={typing}>
       {restBar}
-      <div className={`save-dock${sync === "offline" && drafted ? " offline" : ""}`} role="status" aria-live="polite">
+      <div className={`save-dock${(sync === "offline" && drafted) || saveState === "queued" ? " offline" : ""}`}>
         <div className="save-dock-meta">
           {elapsed > 0 && <strong>⏱ {fmtDuration(elapsed)}</strong>}
-          {status && <small>{status}</small>}
+          {/* Only the save state is a live region: the ticking clock must not be read out every second. */}
+          <div className="save-state" data-state={saveState ?? "none"} role="status" aria-live="polite">
+            {status && <small>{status}</small>}
+            {saveState === "attention" && <button type="button" className="text-button" onClick={onRetry}>{t(lang, "save_retry_btn")}</button>}
+          </div>
         </div>
         {!native && <button type="button" className="button button-primary" disabled={buttonDisabled} onClick={onPress}>{label}</button>}
       </div>

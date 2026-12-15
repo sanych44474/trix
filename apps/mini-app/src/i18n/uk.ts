@@ -348,6 +348,14 @@ export const uk: Record<keyof typeof en, string> = {
   tt_no_clients: "Клієнтів поки немає.",
   tt_assign_btn: "Призначити {n} клієнтам",
   tt_pick_template_first: "Спершу обери шаблон вище.",
+  // Template preview before assigning (TemplatePreview.tsx)
+  tpl_preview_title: "Що отримає клієнт",
+  tpl_preview_totals: "Тренувальних днів: {d} · вправ: {n}",
+  tpl_preview_empty: "У цьому шаблоні ще немає тренувальних днів.",
+  tpl_preview_error: "Не вдалося завантажити шаблон.",
+  tpl_preview_retry: "Спробувати ще",
+  tpl_preview_loading: "Завантажуємо шаблон…",
+  tpl_preview_notes: "Нотатки щодо прогресії",
   tt_assign_done: "Призначено {ok} з {total} клієнтів.",
   tt_report_eyebrow: "Клієнти",
   tt_report_title: "Тижневий звіт по клієнтах",
@@ -526,7 +534,6 @@ export const uk: Record<keyof typeof en, string> = {
   dock_draft_local: "Збережено на телефоні",
   dock_draft_synced: "Чернетку збережено",
   dock_draft_offline: "Немає зв'язку — чернетка лише на телефоні",
-  dock_saved_offline: "На телефоні — надішлю з мережею",
   offline_pending: "⏳ Тренувань чекає на мережу: {n}. Надішлю автоматично.",
   offline_synced: "Офлайн-тренування збережено: {n}",
   offline_dropped: "Не вдалося зберегти офлайн-тренувань: {n}. Сервер їх відхилив. Відкрий день і збережи ще раз.",
@@ -1481,4 +1488,9 @@ export const uk: Record<keyof typeof en, string> = {
   policy_body_updated: "Ми оновили політику конфіденційності. Прочитай, що змінилося, і прийми її, щоб продовжити.",
   policy_accept: "Прийняти",
   policy_read: "Читати політику",
+  // Logger: last session per set, and the save indicator
+  train_last_hint: "Минулого разу: {set}",
+  save_state_queued: "Чекає на зв’язок — збережено на телефоні",
+  save_state_attention: "Потрібна увага: не збережено",
+  save_retry_btn: "Повторити",
 };
