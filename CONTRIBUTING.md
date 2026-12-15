@@ -75,7 +75,7 @@ npx wrangler d1 migrations apply trix --remote    # production
 - One goal per pull request. Unrelated changes bundled together are hard to review and harder
   to revert.
 - Describe what changes for the user, not only what changes in the code.
-- If you touch the plan, logging or nutrition flows, say how you exercised them — the bot has a
+- If you touch the plan, logging or nutrition flows, say how you exercised them — the apps have a
   lot of surface that unit tests do not reach.
 
 ## Commit messages

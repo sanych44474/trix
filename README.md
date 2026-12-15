@@ -1,17 +1,18 @@
-# trix — AI personal trainer as a Telegram bot
+# trix — AI personal trainer in a Telegram Mini App and an Android app
 
 [![CI](https://github.com/sanych44474/trix/actions/workflows/ci.yml/badge.svg)](https://github.com/sanych44474/trix/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/sanych44474/trix/actions/workflows/codeql.yml/badge.svg)](https://github.com/sanych44474/trix/actions/workflows/codeql.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-A Telegram bot that acts as a strength & nutrition coach. It interviews a new user the way a
-real trainer would, generates a tailored training + nutrition plan, pushes the workout on
-training days, tracks what was actually done, follows strength progress, logs macros from text
-or a meal photo, and answers coaching questions.
+An AI strength & nutrition coach that lives in a Telegram Mini App and a native Android app. It
+interviews a new user the way a real trainer would, generates a tailored training + nutrition
+plan, reminds you on training days, tracks what was actually done, follows strength progress,
+logs macros from text or a meal photo, and answers coaching questions.
 
 Beyond the solo AI path it also supports **real human trainers and their clients**, and an
-opt-in **global leaderboard**. Two surfaces share one backend: the Telegram chat itself and a
-**Telegram Mini App**. Bilingual UA/EN.
+opt-in **global leaderboard**. Three clients share one backend: the **Telegram Mini App**, the
+**Android app**, and a Telegram bot that keeps only sign-in, pairing links, payments, group squads
+and owner tools ([ADR-0012](docs/adr/0012-private-chat-retired.md)). Bilingual UA/EN.
 
 **It can run within free-tier quotas at low volume** — Cloudflare Workers + D1 for compute and
 storage, and an AI fallback chain that reaches Cloudflare Workers AI, which needs no API key.
@@ -32,7 +33,7 @@ Actual operator costs depend on account plans, usage, and optional AI providers.
 | Nutrition (14) | Macros from text or a meal photo, Open Food Facts search, adaptive calories, AI meal plan, aisle-sorted shopping list |
 | Body & recovery (15) | Weight, measurements, body-fat estimate, goal forecast, water, steps, wellbeing check-in and readiness, progress photos, opt-in cycle tracking |
 | Motivation & community (21) | XP, levels, streaks with freezes, 26 badges, weekly quests, a monthly seasonal challenge, a weekly muscle-balance score, records with e1RM charts, leaderboards, challenges, buddy duels, group-chat squads, share to Telegram stories |
-| Trainer tools (22) | Invite link, request inbox and waitlist, client cards, per-client plan editor, templates, broadcasts, traffic-light digest, at-risk alerts, schedule and payments |
+| Trainer tools (24) | Invite link, request inbox and waitlist, client cards, per-client plan editor, templates, broadcasts, traffic-light digest, at-risk alerts, schedule and payments |
 | Reminders (13) | Timezone-aware and fitted to when you train, evening checklist, weekly digests, a dedicated first-14-days arc |
 | Onboarding (12), Mini App (21), Owner (11), Safeguards (7) | Button interview, instant plan; app with an exercise library (750 with pictures), a per-muscle body map (also inside the workout), recovery map and 12-week muscle trends, calendar, light/dark/high-contrast/red themes, home-screen shortcut, export and voluntary Stars support; owner console with retention by signup week; idempotent saves, GDPR delete |
 
@@ -45,7 +46,7 @@ incur costs for the operator.
 |---|---|
 | Roles | solo athlete · trainer's client · trainer · owner |
 | Surfaces | Telegram Mini App + Android app with Google, Telegram, and email login; the Telegram bot handles app sign-in, invite and pairing links, Telegram Stars payments, squads in group chats and owner tools (the private chat is retired, [ADR-0012](docs/adr/0012-private-chat-retired.md)) |
-| Languages | Ukrainian, English (679 keys each in the bot catalogs, 1,384 each in the Mini App catalogs; parity enforced by the type checker) |
+| Languages | Ukrainian, English (692 keys each in the bot catalogs, 1,420 each in the Mini App catalogs; parity enforced by the type checker) |
 | Backend | OpenAPI 3.1 contract, versioned `/api/v2/*`, forward-only D1 migrations |
 | Quality | TypeScript checks, lint, build, dependency audit, `node:test` and Workers-runtime suites in CI |
 | User price | Free — no ads, no subscription |
@@ -73,8 +74,9 @@ ones are [ADR-0014](docs/adr/0014-layering-covers-every-folder.md) (layering cov
 [ADR-0016](docs/adr/0016-progression-limits.md) (progression limits).
 
 User and onboarding state live on the user row in D1 — no KV, no external session store.
-Free-text messages are routed by `user.session.mode`; inline keyboards carry their state in
-`callback_data`. The Mini App shell is a single static asset served straight from Cloudflare's
+In the bot, the few free-text answers it still accepts (owner announcements, price poll, feedback
+replies) are routed by `user.session.mode` (`src/bot/textRoutes.ts`); inline keyboards carry their
+state in `callback_data`. The Mini App shell is a single static asset served straight from Cloudflare's
 edge, so opening the app costs no Worker invocation.
 
 ### AI chain
@@ -106,8 +108,8 @@ over instead of erroring. If every provider is down, the bot says so and preserv
 |---|---|
 | `apps/worker/index.ts` | Cloudflare deploy composition root; exports the Worker and Durable Objects |
 | `src/index.ts` | Worker runtime implementation: `/webhook`, health checks, `/api/v2/*`, `/admin/*`, cron `scheduled` |
-| `src/bot/router.ts` | Command + callback route tables, bot construction |
-| `src/bot/` | grammY handlers for commands, callbacks, onboarding, plans, workouts, nutrition and community |
+| `src/bot/router.ts` | Bot construction and the kept command registrations (`/start`, `/support`, `/paysupport`, owner tools) |
+| `src/bot/` | grammY handlers that remain after ADR-0012: Open-app launcher gate, `/start` pairing payloads, app sign-in confirm, Stars payments, group squads, price poll, owner tools (about 1.7k lines) |
 | `src/bot/owner.ts` | Owner admin: user cards, moderation, video overrides |
 | `src/features/` | Shared use cases: `plan/`, `workout/`, `nutrition/`, `onboarding/`, `checkin/`, `coach/`, `exercise/`, `gamification/`, `squad/`, `trainer/`, `owner/`, `report/`, `export/`, `feedback/`, `strava/`, `support/`, `survey/`, `vacation/` |
 | `src/durable/` | Scheduler Durable Objects: per user, per squad and global (ADR-0015), plus the wake helpers |
@@ -125,7 +127,7 @@ over instead of erroring. If every provider is down, the bot says so and preserv
 | `packages/contracts/` | OpenAPI 3.1 contract for `/api/v2/*` |
 | `src/domain/` | **Pure**, unit-tested logic: progression, records, analysis, standards, plan bank |
 | `src/ai/` | Orchestrator + provider clients (shared `http.ts`) + prompts + nutrition DB |
-| `src/render/telegramText.ts` | HTML + chart rendering for the chat surface |
+| `src/render/telegramText.ts` | HTML + chart rendering for Telegram messages |
 | `src/locales/` | `en` / `uk` catalogs, `t()` with HTML escaping, `cleanAi()` sanitizer |
 | `migrations/` | Forward-only D1 migrations |
 
