@@ -11,6 +11,7 @@ import {
   type Competitor,
 } from "../../domain/records";
 import { localParts } from "../../domain/localTime";
+import { isUnder16 } from "../../domain/ageRules";
 import {
   competitorBodyweights,
   competitorStrength,
@@ -40,6 +41,21 @@ export interface BoardsResult {
   total: BoardEntry[];
   streak: BoardEntry[];
   recentPrs: BoardEntry[];
+  /** Competitors under 16 (ADR-0019). The boards above still include them, for the friends board;
+   *  every public (global) view goes through publicBoards, which drops them. */
+  hidden: number[];
+}
+
+const BOARD_KEYS = ["consistency", "improved", "relative", "total", "streak", "recentPrs"] as const;
+
+/** The global boards: the same rankings without the hidden (under-16) competitors, so nobody's
+ *  public rank counts them. */
+export function publicBoards(b: BoardsResult): BoardsResult {
+  const hidden = new Set(b.hidden ?? []);
+  if (!hidden.size) return b;
+  const out = { ...b };
+  for (const k of BOARD_KEYS) out[k] = (b[k] ?? []).filter((e) => !hidden.has(e.userId));
+  return out;
 }
 
 // Build all leaderboards in a handful of aggregate queries (no per-user fan-out).
@@ -58,8 +74,10 @@ export async function computeBoards(db: D1Database, tz?: string): Promise<Boards
     competitorStrength(db),
   ]);
   const competitors = new Map<number, Competitor>();
+  const hidden: number[] = [];
   for (const r of rows) {
     const profile = JSON.parse(r.profile || "{}") as UserProfile;
+    if (isUnder16(profile.age)) hidden.push(r.userId);
     competitors.set(r.userId, {
       userId: r.userId,
       name: competitorName(r.alias ?? undefined, profile.name),
@@ -75,6 +93,7 @@ export async function computeBoards(db: D1Database, tz?: string): Promise<Boards
     total: totalWorkoutsBoard(competitors, dates),
     streak: streakBoard(competitors, dates, today),
     recentPrs: recentPrBoard(competitors, strength, cutoff30),
+    hidden,
   };
 }
 

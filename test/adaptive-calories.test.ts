@@ -27,6 +27,12 @@ test("stalled cut → calories go down", () => {
   assert.equal(Math.abs(adj!.deltaKcal % 25), 0);
 });
 
+test("under 16: a stalled cut is never answered with a lower target; a raise still is (ADR-0019)", () => {
+  assert.equal(calorieAdjustment({ ...base, goalWeight: 78, weights: trend(88, 0), age: 15 }), null);
+  assert.ok(calorieAdjustment({ ...base, goalWeight: 78, weights: trend(88, 0), age: 16 }), "16 is not restricted");
+  assert.ok(calorieAdjustment({ ...base, goalWeight: 78, weights: trend(88, -1.2), age: 15 })!.deltaKcal > 0);
+});
+
 test("cutting too fast → calories go up", () => {
   const adj = calorieAdjustment({ ...base, goalWeight: 78, weights: trend(88, -1.2) });
   assert.ok(adj);

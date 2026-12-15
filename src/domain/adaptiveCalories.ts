@@ -3,6 +3,7 @@
 // the daily kcal target toward it. Conservative by design: requires consistent logging, moves
 // in small steps, and never drops below a hard floor.
 import { projectWeight } from "./analysis";
+import { isUnder16 } from "./ageRules";
 
 export const ADJUST_COOLDOWN_DAYS = 14;
 const KCAL_PER_KG = 7700;
@@ -21,6 +22,7 @@ interface CalorieAdjustInput {
   loggedNutritionDays: number;
   windowDays: number;
   sex?: "male" | "female"; // the floor: 1500 kcal for men, 1200 for women (and when unknown)
+  age?: number; // under 16 the target is never cut (ADR-0019); unknown age = no restriction
 }
 
 interface CalorieAdjustment {
@@ -67,6 +69,7 @@ export function calorieAdjustment(input: CalorieAdjustInput): CalorieAdjustment 
   const capped = Math.max(-MAX_STEP_KCAL, Math.min(MAX_STEP_KCAL, raw));
   const delta = Math.round(capped / 25) * 25;
   if (Math.abs(delta) < MIN_STEP_KCAL) return null;
+  if (delta < 0 && isUnder16(input.age)) return null;
 
   const floor = input.sex === "male" ? FLOOR_KCAL.male : FLOOR_KCAL.female;
   const newCalories = Math.max(floor, Math.min(CEIL_KCAL, currentCalories + delta));

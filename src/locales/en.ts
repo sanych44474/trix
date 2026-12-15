@@ -267,6 +267,8 @@ export const en = {
   export_title: "Hack Limits — data export · {name} · {date}",
   export_summary: "Summary",
   export_plan: "Active plan",
+  export_policy_accepted: "Privacy policy: version {version}, accepted {date}",
+  export_policy_none: "Privacy policy: not accepted yet",
   export_injuries: "Injuries",
   export_badges: "Badges",
   export_records: "all-time bests",

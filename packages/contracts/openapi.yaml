@@ -875,6 +875,47 @@ paths:
                         version: {type: string}
                   required: [data]
         '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v2/policy/accept:
+    post:
+      operationId: acceptPolicy
+      description: >-
+        Records that the person accepted the privacy policy (public/privacy.html) in the version they
+        were shown. Only the current version is accepted (409 otherwise, so a stale screen reloads).
+        Repeating it changes nothing: the first acceptance time is kept (ADR-0019).
+      security:
+      - telegramInitData: []
+      - appSession: []
+      parameters:
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: {type: string, minLength: 1, maxLength: 40, description: 'The version shown, from viewer.policy.version'}
+      responses:
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: object
+                      required: [ok, policy]
+                      properties:
+                        ok: {const: true}
+                        policy: {$ref: '#/components/schemas/PolicyStatus'}
+                  required: [data]
+        '400': {$ref: '#/components/responses/ValidationError'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409': {$ref: '#/components/responses/Conflict'}
   /api/v2/workout/feel:
     post:
       operationId: setWorkoutFeel
@@ -5054,6 +5095,15 @@ components:
             probability: {type: number, minimum: 0, maximum: 1}
             suggested: {type: boolean, description: True at probability 0.7 or more.}
         computedAt: {type: string, format: date-time}
+    PolicyStatus:
+      type: object
+      description: The privacy policy the apps ask to accept while acceptedVersion differs from version (ADR-0019).
+      required: [version, acceptedVersion, acceptedAt, url]
+      properties:
+        version: {type: string, description: Current policy version}
+        acceptedVersion: {type: [string, 'null'], description: The version this account accepted; null if never}
+        acceptedAt: {type: [string, 'null'], format: date-time}
+        url: {type: string, description: Absolute link to the policy page}
     Dashboard:
       type: object
       required: [viewer, lang, today, weight, calendar, volume, conditioning, recovery, exercises, macros]
@@ -5072,6 +5122,7 @@ components:
               type: array
               description: Profile fields still missing (asked by the Today fine-tune card); absent before onboarding
               items: {type: string, enum: [sex, age, heightCm, weightKg, sessionMinutes, lifestyle, dietPrefs]}
+            policy: {$ref: '#/components/schemas/PolicyStatus'}
         lang:
           type: string
           enum: [uk, en]

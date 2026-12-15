@@ -53,6 +53,8 @@ import app.hacklimits.shared.trainer.clients.TrainerClientsScreen
 import app.hacklimits.shared.ui.MoreDestination
 import app.hacklimits.shared.ui.MoreTool
 import app.hacklimits.shared.account.FindTrainerScreen
+import app.hacklimits.shared.account.PolicyScreen
+import app.hacklimits.shared.account.PolicyViewModel
 import app.hacklimits.shared.owner.OwnerApi
 import app.hacklimits.shared.owner.OwnerScreen
 import app.hacklimits.shared.media.FormCheckScreen
@@ -177,6 +179,15 @@ fun App(
             }
             if (!signedIn) {
                 SignInScreen(koinViewModel())
+                return@Surface
+            }
+            // The current privacy policy is accepted once per version before the app opens (ADR-0019).
+            // It reads viewer.policy from the dashboard Today loads at start: no request of its own.
+            val policyGate: PolicyViewModel = koinViewModel()
+            val pendingPolicy by policyGate.pending.collectAsStateWithLifecycle()
+            val policyBusy by policyGate.busy.collectAsStateWithLifecycle()
+            pendingPolicy?.let { policy ->
+                PolicyScreen(policy, busy = policyBusy, onAccept = policyGate::accept)
                 return@Surface
             }
             val nav = rememberNavController()

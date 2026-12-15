@@ -5,7 +5,8 @@
 import { safeJsonParse } from "../adapters/d1/shared";
 import { deleteOnboardingDraft, getOnboardingDraft, saveOnboardingDraft } from "../adapters/d1/v2OnboardingDraft";
 import { CALORIE_FIELDS } from "../domain/profileGaps";
-import { computeTargets, restDayTargets } from "../domain/mealplan";
+import { computeTargets, restDayTargetsFor } from "../domain/mealplan";
+import { isUnder16 } from "../domain/ageRules";
 import { updateActivePlanNutrition } from "../adapters/d1/v2Plans";
 import { listProgressPhotos } from "../adapters/d1/v2Tracking";
 import { updateUser } from "../adapters/d1/v2Users";
@@ -110,10 +111,12 @@ export async function handleProfileApi(req: Request, url: URL, env: Env): Promis
   // targets from the real numbers. Changing a value that was already set leaves the targets alone
   // -- they may carry adaptive-calorie corrections (domain/adaptiveCalories.ts) a recompute would lose.
   const filledGap = CALORIE_FIELDS.some((k) => user.profile[k] === undefined && profile[k] !== undefined);
-  if (filledGap && user.onboarded) {
+  // An age edit across 16 changes whether a deficit is allowed (ADR-0019): recompute too.
+  const crossed16 = isUnder16(user.profile.age) !== isUnder16(profile.age);
+  if ((filledGap || crossed16) && user.onboarded) {
     const nutrition = computeTargets(profile);
     await updateUser(env.DB, user._id, { profile, nutrition });
-    await updateActivePlanNutrition(env.DB, user._id, nutrition, restDayTargets(nutrition)).catch(() => {});
+    await updateActivePlanNutrition(env.DB, user._id, nutrition, restDayTargetsFor(profile, nutrition)).catch(() => {});
   } else {
     await updateUser(env.DB, user._id, { profile });
   }

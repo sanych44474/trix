@@ -1475,4 +1475,11 @@ export const en = {
   tx_adaptive_applied: "Changes made to your plan:",
   tx_adaptive_none: "No changes to the plan this time.",
   tx_comeback_done_recreate: "Rebuilding your plan from your current profile. It will show up in Plan when it is ready.",
+  // privacy policy acceptance (ADR-0019)
+  policy_eyebrow: "Privacy",
+  policy_title: "Your data, your rules",
+  policy_body: "Before you start: read how Hack Limits collects and uses your data, and accept the privacy policy to continue.",
+  policy_body_updated: "We updated the privacy policy. Read what changed and accept it to continue.",
+  policy_accept: "Accept",
+  policy_read: "Read the policy",
 } as const;

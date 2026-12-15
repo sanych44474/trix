@@ -1,5 +1,5 @@
 import type { BankPlan, PlanDay, PlanDoc, PlanExercise, UserProfile, Weekday } from "../types";
-import { computeTargets, restDayTargets } from "./mealplan";
+import { computeTargets, restDayTargetsFor } from "./mealplan";
 import { PLAN_SCHEMA_VERSION } from "./plan-schema";
 import { fitSplitToKit, kitFromEquipment } from "./equipmentFit";
 import { applyStartWeights } from "./startWeights";
@@ -90,7 +90,7 @@ export function adaptPlan(
 
   const finalSplit = opts.finishFor ? finishGeneratedSplit(split, profile, opts.finishFor) : split;
   const nutrition = computeTargets(profile);
-  const restDayNutrition = restDayTargets(nutrition);
+  const restDayNutrition = restDayTargetsFor(profile, nutrition);
 
   return {
     userId: forUserId,

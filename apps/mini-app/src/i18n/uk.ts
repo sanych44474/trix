@@ -1474,4 +1474,11 @@ export const uk: Record<keyof typeof en, string> = {
   tx_adaptive_applied: "Зміни в плані:",
   tx_adaptive_none: "Цього разу план не змінюється.",
   tx_comeback_done_recreate: "Перестворюю твій план з поточного профілю. Він з'явиться в Плані, коли буде готовий.",
+  // privacy policy acceptance (ADR-0019)
+  policy_eyebrow: "Приватність",
+  policy_title: "Твої дані — твої правила",
+  policy_body: "Перед початком: прочитай, як Hack Limits збирає й використовує твої дані, і прийми політику конфіденційності, щоб продовжити.",
+  policy_body_updated: "Ми оновили політику конфіденційності. Прочитай, що змінилося, і прийми її, щоб продовжити.",
+  policy_accept: "Прийняти",
+  policy_read: "Читати політику",
 };

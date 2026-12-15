@@ -22,6 +22,7 @@ import { handleMediaApi } from "./mediaApi";
 import { handleChatApi } from "./chatApi";
 import { handleDailyApi } from "./dailyApi";
 import { handleProgramsApi } from "./programsApi";
+import { handlePolicyApi } from "./policyApi";
 import { handleChallengesApi, handleInjuriesApi, handleBoardsApi, handleClientErrorApi, handleAppEventApi } from "./miscApi";
 import type { Env } from "../types";
 
@@ -74,6 +75,7 @@ const MINI_APP_ROUTES: readonly MiniAppRoute[] = [
   { path: "/api/challenges", handler: handleChallengesApi },
   { path: "/api/injuries", handler: handleInjuriesApi },
   { path: "/api/boards", handler: handleBoardsApi },
+  { path: "/api/policy", handler: handlePolicyApi },
   { path: "/api/client-error", handler: handleClientErrorApi },
   { path: "/api/event", handler: handleAppEventApi },
   { path: "/api/wellbeing", handler: handleDailyApi },

@@ -19,7 +19,7 @@ import {
 import { addProgressPhoto, addStoredProgressPhoto, createInjury, getProgressPhoto, listActiveInjuries, stepLogsSince, waterLogsSince } from "../adapters/d1/v2Tracking";
 import { getUser, updateUser } from "../adapters/d1/v2Users";
 import { nutritionLogsSince } from "../adapters/d1/v2Nutrition";
-import { computeBoards } from "../features/gamification/boards";
+import { computeBoards, publicBoards } from "../features/gamification/boards";
 import { CHALLENGES, challengeByCode, challengeCurrent, challengeStatus, challengeWindow, challengeWindowCounts, resolveWaterGoal, seasonalChallenge, seasonMilestones } from "../domain/challenges";
 import { challengeTitleText } from "../render/telegramText";
 import { checkAfterDate } from "../domain/injury";
@@ -305,7 +305,8 @@ export async function handleBoardsApi(req: Request, url: URL, env: Env): Promise
   if (cached) {
     try {
       const c = JSON.parse(cached) as { computedAt: string; boards: Awaited<ReturnType<typeof computeBoards>> };
-      if (Date.parse(c.computedAt) > Date.now() - 2 * 3_600_000) boards = c.boards;
+      // A blob from before the under-16 rule has no `hidden` list: treat it as stale (ADR-0019).
+      if (Date.parse(c.computedAt) > Date.now() - 2 * 3_600_000 && Array.isArray(c.boards.hidden)) boards = c.boards;
     } catch { /* fall through to live compute */ }
   }
   if (!boards) boards = await computeBoards(env.DB, user.profile.timezone);
@@ -337,15 +338,17 @@ export async function handleBoardsApi(req: Request, url: URL, env: Env): Promise
         recentPrs: one(scope(boards.recentPrs)),
       }
     : { count: 0 };
+  // The global boards leave out under-16s (ADR-0019); the friends block above keeps them.
+  const pub = publicBoards(boards);
   return Response.json(
     {
       optedIn: true,
-      consistency: one(boards.consistency),
-      improved: one(boards.improved),
-      relative: one(boards.relative),
-      total: one(boards.total),
-      streak: one(boards.streak),
-      recentPrs: one(boards.recentPrs),
+      consistency: one(pub.consistency),
+      improved: one(pub.improved),
+      relative: one(pub.relative),
+      total: one(pub.total),
+      streak: one(pub.streak),
+      recentPrs: one(pub.recentPrs),
       friends: friendsBlock,
     },
     { headers: { "cache-control": "no-store" } },

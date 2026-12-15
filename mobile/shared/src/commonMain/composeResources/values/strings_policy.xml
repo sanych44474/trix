@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="policy_title">Your data, your rules</string>
+    <string name="policy_body">Before you start: read how Hack Limits collects and uses your data, and accept the privacy policy to continue.</string>
+    <string name="policy_body_updated">We updated the privacy policy. Read what changed and accept it to continue.</string>
+    <string name="policy_accept">Accept</string>
+    <string name="policy_read">Read the policy</string>
+</resources>

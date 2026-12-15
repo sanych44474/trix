@@ -6,6 +6,7 @@ import { getActivePlan } from "../../adapters/d1/v2Plans";
 import { listActiveInjuries, listProgressPhotos } from "../../adapters/d1/v2Tracking";
 import { MAX_EXPORT_PHOTOS, MAX_LISTED_PHOTOS } from "./exportPhotos";
 import { listAchievements } from "../../adapters/d1/v2Gamification";
+import { getPolicyAcceptance } from "../../adapters/d1/v2Policy";
 import { e1rm } from "../../domain/records";
 import { formatRecordBest, formatSetEntry } from "../../domain/setFormat";
 import { localParts } from "../../domain/localTime";
@@ -59,12 +60,13 @@ function planExportLines(lang: Lang, plan: PlanDoc): string[] {
 export async function buildExportMd(db: D1Database, user: UserDoc, opts: ExportPhotoOpts = {}): Promise<string | null> {
   const lang = user.lang;
   const uid = user._id;
-  const [{ workouts, nutrition, body, strength, steps, water, checkins }, plan, injuries, badges, photos] = await Promise.all([
+  const [{ workouts, nutrition, body, strength, steps, water, checkins }, plan, injuries, badges, photos, policy] = await Promise.all([
     loadActivityWindow(db, uid, "0000-01-01"),
     getActivePlan(db, uid).catch(() => null),
     listActiveInjuries(db, uid).catch(() => []),
     listAchievements(db, uid).catch(() => []),
     listProgressPhotos(db, uid, MAX_LISTED_PHOTOS).catch(() => []),
+    getPolicyAcceptance(db, uid).catch(() => null),
   ]);
   // A freshly onboarded user with a plan and nothing logged yet still has exportable data — the
   // plan itself. This used to bail to "nothing to export" the moment before their first log.
@@ -88,6 +90,8 @@ export async function buildExportMd(db: D1Database, user: UserDoc, opts: ExportP
     const avg = (sel: (c: (typeof checkins)[number]) => number) => (checkins.reduce((s, c) => s + sel(c), 0) / checkins.length).toFixed(1);
     out.push(`- ${t(lang, "report_label_wellbeing")}: ${t(lang, "report_wellbeing_line", { n: checkins.length, energy: avg((c) => c.energy), sleep: avg((c) => c.sleep), stress: avg((c) => c.stress) })}`);
   }
+  // The privacy-policy acceptance record (ADR-0019).
+  out.push(`- ${policy?.version && policy.at ? t(lang, "export_policy_accepted", { version: policy.version, date: policy.at.slice(0, 10) }) : t(lang, "export_policy_none")}`);
   out.push("");
 
   // ---- Active plan ----
@@ -177,12 +181,13 @@ export async function buildExportMd(db: D1Database, user: UserDoc, opts: ExportP
 // user who wants to move their history into a spreadsheet or another app rather than just read
 // it. Offered alongside the Markdown export, not instead of it.
 export async function buildExportJson(db: D1Database, user: UserDoc, opts: ExportPhotoOpts = {}): Promise<string | null> {
-  const [snapshot, plan, injuries, achievements, photos] = await Promise.all([
+  const [snapshot, plan, injuries, achievements, photos, policy] = await Promise.all([
     loadActivityWindow(db, user._id, "0000-01-01"),
     getActivePlan(db, user._id).catch(() => null),
     listActiveInjuries(db, user._id).catch(() => []),
     listAchievements(db, user._id).catch(() => []),
     listProgressPhotos(db, user._id, MAX_LISTED_PHOTOS).catch(() => []),
+    getPolicyAcceptance(db, user._id).catch(() => null),
   ]);
   const { workouts, nutrition, body, strength, steps, water, checkins } = snapshot;
   // Same reasoning as buildExportMd: a plan/injury/badge with no logged activity yet is still
@@ -202,6 +207,8 @@ export async function buildExportJson(db: D1Database, user: UserDoc, opts: Expor
       // when this export was a download, which carries no photos).
       progressPhotos: photos.map((p) => ({ id: p.id, takenAt: p.takenAt })),
       progressPhotosSent: opts.photosSent ?? null,
+      // Which privacy-policy version this account accepted, and when (ADR-0019).
+      privacyPolicy: { acceptedVersion: policy?.version ?? null, acceptedAt: policy?.at ?? null },
       ...snapshot,
     },
     null,

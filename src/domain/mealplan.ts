@@ -1,4 +1,5 @@
 import type { MealItem, NutritionTargets, UserProfile } from "../types";
+import { isUnder16 } from "./ageRules";
 
 // Per-100g macros from USDA/OFF (the source of truth — the LLM never invents these).
 export interface Per100g {
@@ -11,23 +12,18 @@ export interface Per100g {
 /** Daily targets for the nutritionist. Prefer the training plan's macros (already tailored by
  * the plan AI); otherwise derive deterministically (Mifflin-St-Jeor + activity + goal). */
 export function computeTargets(profile: UserProfile, planNutrition?: NutritionTargets): NutritionTargets {
-  if (planNutrition && planNutrition.calories > 0) return planNutrition;
+  if (planNutrition && planNutrition.calories > 0) return noDeficitUnder16(profile, planNutrition);
 
   const kg = profile.weightKg ?? 75;
   const cm = profile.heightCm ?? 175;
-  const age = profile.age ?? 30;
-  const bmr = 10 * kg + 6.25 * cm - 5 * age + (profile.sex === "female" ? -161 : 5);
-
-  const base = profile.lifestyle === "active" ? 1.6 : profile.lifestyle === "moderate" ? 1.45 : 1.3;
-  const factor = base + Math.min(profile.daysPerWeek ?? 0, 5) * 0.03;
-  let calories = bmr * factor;
+  let calories = maintenanceRaw(profile);
 
   const goal = (profile.goal ?? "").toLowerCase();
-  if (/(fat|схуд|похуд|loss|cut)/.test(goal)) calories *= 0.8;
+  // Under 16 there is no deficit (ADR-0019): a fat-loss goal trains at maintenance.
+  if (/(fat|схуд|похуд|loss|cut)/.test(goal)) calories *= isUnder16(profile.age) ? 1 : 0.8;
   else if (/(gain|муск|маса|bulk|сил)/.test(goal)) calories *= 1.1;
 
-  // Hard floor: below it a "diet" is a crash diet, whatever the formula says.
-  calories = Math.max(profile.sex === "female" ? 1200 : 1500, Math.round(calories / 10) * 10);
+  calories = floored(profile, calories);
   // Protein and fat per kg of a REFERENCE weight: above BMI 27 the extra kilos are mostly fat,
   // and 2 g/kg of total weight at 130 kg (260 g) plus fat left no room for any carbs at all.
   const hM = cm / 100;
@@ -37,6 +33,75 @@ export function computeTargets(profile: UserProfile, planNutrition?: NutritionTa
   const fats = Math.round(Math.max(0.8 * refKg, (calories * 0.25) / 9));
   const carbs = Math.max(0, Math.round((calories - protein * 4 - fats * 9) / 4));
   return { calories, protein, fats, carbs };
+}
+
+// Mifflin-St-Jeor BMR times the activity factor, with the same defaults as computeTargets.
+function maintenanceRaw(profile: UserProfile): number {
+  const kg = profile.weightKg ?? 75;
+  const cm = profile.heightCm ?? 175;
+  const age = profile.age ?? 30;
+  const bmr = 10 * kg + 6.25 * cm - 5 * age + (profile.sex === "female" ? -161 : 5);
+  const base = profile.lifestyle === "active" ? 1.6 : profile.lifestyle === "moderate" ? 1.45 : 1.3;
+  return bmr * (base + Math.min(profile.daysPerWeek ?? 0, 5) * 0.03);
+}
+
+// Hard floor: below it a "diet" is a crash diet, whatever the formula says.
+function floored(profile: UserProfile, calories: number): number {
+  return Math.max(profile.sex === "female" ? 1200 : 1500, Math.round(calories / 10) * 10);
+}
+
+/** The person's maintenance kcal (no goal adjustment), rounded and floored like computeTargets. */
+export function maintenanceCalories(profile: UserProfile): number {
+  return floored(profile, maintenanceRaw(profile));
+}
+
+/** The under-16 clamp (ADR-0019): for a known age below 16, targets under maintenance are raised to
+ *  it, the added energy going to carbs (protein and fat are kept). Anyone else, and targets already
+ *  at or above maintenance, come back unchanged (the same object). Every path that sets or shows
+ *  calorie targets runs through this: computeTargets (so every plan source and the profile
+ *  recompute), restDayTargetsFor (every rest day built), planNutrition (the AI plan) and
+ *  shownTargets (the dashboard and the Fuel screen, for targets stored earlier). The
+ *  adaptive-calorie job instead never cuts under 16 (adaptiveCalories.ts). */
+export function noDeficitUnder16(profile: UserProfile, targets: NutritionTargets): NutritionTargets {
+  if (!isUnder16(profile.age)) return targets;
+  const floor = maintenanceCalories(profile);
+  if (!(targets.calories < floor)) return targets;
+  return { ...targets, calories: floor, carbs: Math.max(0, Math.round((targets.carbs ?? 0) + (floor - targets.calories) / 4)) };
+}
+
+/** The rest day of a training day for this person: restDayTargets, never below maintenance under 16
+ *  (a lighter rest day every week would add up to a weekly deficit). */
+export function restDayTargetsFor(profile: UserProfile, day: NutritionTargets): NutritionTargets {
+  return noDeficitUnder16(profile, restDayTargets(day));
+}
+
+/** Stored training-day and rest-day targets as they are shown and measured against. Under 16 both
+ *  are clamped; a clamped training day gets its rest day derived from it. Others: unchanged. */
+export function shownTargets(
+  profile: UserProfile,
+  nutrition?: NutritionTargets | null,
+  rest?: NutritionTargets | null,
+): { targets?: NutritionTargets; restTargets?: NutritionTargets } {
+  const targets = nutrition ? noDeficitUnder16(profile, nutrition) : undefined;
+  const restTargets = targets && targets !== nutrition ? restDayTargetsFor(profile, targets) : rest ? noDeficitUnder16(profile, rest) : undefined;
+  return { ...(targets ? { targets } : {}), ...(restTargets ? { restTargets } : {}) };
+}
+
+/** An AI plan's nutrition. With weight and height the formula targets are pinned (the model is told
+ *  them but doesn't reliably copy them) and the rest day follows them; without, the model's numbers
+ *  stay, clamped by noDeficitUnder16, and a clamped day gets a rest day derived from it. */
+export function planNutrition(
+  profile: UserProfile,
+  ai: NutritionTargets,
+  aiRest?: NutritionTargets,
+): { nutrition: NutritionTargets; restDayNutrition?: NutritionTargets } {
+  if (profile.weightKg && profile.heightCm) {
+    const formula = computeTargets(profile);
+    return { nutrition: { ...ai, ...formula }, restDayNutrition: restDayTargetsFor(profile, formula) };
+  }
+  const nutrition = noDeficitUnder16(profile, ai);
+  if (nutrition !== ai) return { nutrition, restDayNutrition: restDayTargetsFor(profile, nutrition) };
+  return { nutrition, ...(aiRest && typeof aiRest.calories === "number" ? { restDayNutrition: noDeficitUnder16(profile, aiRest) } : {}) };
 }
 
 const MEAL_WEIGHTS: Record<number, number[]> = {

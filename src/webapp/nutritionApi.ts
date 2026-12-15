@@ -24,6 +24,8 @@ import { sendBestEffort as tgSend } from "../adapters/telegram/rawApi";
 import { hasTelegramChat } from "../domain/delivery";
 import { typedFailure } from "./failure";
 import { dayTargets as dayTargetsFor } from "../domain/trainingDays";
+import { isUnder16 } from "../domain/ageRules";
+import { recoverySystem } from "../ai/prompts";
 // Same "the webview can't offer a file download, so push it to the viewer's own Telegram chat"
 // pattern extrasApi.ts/settingsApi.ts/trainerApi.ts already each define locally -- this endpoint
 // gets its own copy rather than a shared import, matching that convention.
@@ -326,10 +328,8 @@ export async function handleNutritionApi(req: Request, url: URL, env: Env): Prom
     const tot = totals(cur);
     const { targets: tg } = await dayTargets(env, user);
     if (!tg) return Response.json({ text: "" });
-    const over = Math.round(tot.kcal - tg.calories);
-    const langName = user.lang === "uk" ? "Ukrainian" : "English";
     const text = await aiText(env, {
-      system: `You are a supportive, non-judgmental nutrition coach. Today the athlete ate ${Math.round(tot.kcal)} kcal vs a ${Math.round(tg.calories)} kcal target (${over > 0 ? over + " over" : "within target"}). Give a short, encouraging recovery plan for TOMORROW: 2-3 concrete tips (e.g. protein-first breakfast, more steps, hydration, a normal — not crash — deficit). Never shame, never suggest starving or skipping meals. Answer in ${langName}. Plain text, no markdown, no LaTeX, max 6 short lines.`,
+      system: recoverySystem(user.lang, tot.kcal, tg.calories, isUnder16(user.profile.age)),
       user: `Today ${Math.round(tot.kcal)} kcal, target ${Math.round(tg.calories)}. Give a recovery plan.`,
       temperature: 0.6,
       kind: "coach",

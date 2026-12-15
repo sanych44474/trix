@@ -1,6 +1,7 @@
 // Prompts and JSON schemas for building training: the intake interview, plan generation,
 // exercise translation and catalog, warm-ups and exercise info.
 import { computeTargets } from "../domain/mealplan";
+import { isUnder16 } from "../domain/ageRules";
 import type { CatalogExercise, Lang, UserProfile } from "../types";
 
 // Compact candidate block (no long instructions) injected into plan/swap prompts.
@@ -334,6 +335,8 @@ export function planUser(
     const n = computeTargets(profile);
     s += `\n\nAUTHORITATIVE NUTRITION TARGETS (training day): ${n.calories} kcal, protein ${n.protein} g, fats ${n.fats} g, carbs ${n.carbs} g. Use exactly these for "nutrition".`;
   }
+  // ADR-0019: no calorie deficit under 16, also in the model's own words (methodology, notes).
+  if (isUnder16(profile.age)) s += "\n\nCLIENT IS UNDER 16: nutrition targets are maintenance. Never prescribe, suggest or describe a calorie deficit or dieting; frame a fat-loss goal as activity, habits and food quality.";
   if (recentPRs) s += `\n\nRecent PRs (key lifts):\n${recentPRs}`;
   // Precomputed from lastPeriodStart/cycleLengthDays (same logic the chat coach uses) — the
   // raw fields are already in the profile JSON above, but planSystem's checklist needs a ready

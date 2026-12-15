@@ -269,6 +269,8 @@ export const uk: Dict = {
   export_title: "Hack Limits — експорт даних · {name} · {date}",
   export_summary: "Підсумок",
   export_plan: "Активний план",
+  export_policy_accepted: "Політика конфіденційності: версія {version}, прийнято {date}",
+  export_policy_none: "Політика конфіденційності: ще не прийнята",
   export_injuries: "Травми",
   export_badges: "Значки",
   export_records: "рекорди всіх часів",

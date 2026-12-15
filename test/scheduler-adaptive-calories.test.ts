@@ -14,12 +14,12 @@ import type { BodyLogDoc, UserDoc } from "../src/types";
 
 const meal = [{ desc: "oats", kcal: 400, protein: 20, fats: 10, carbs: 60 }] as never;
 
-async function setup(opts: { goalWeight?: number; nutrition?: UserDoc["nutrition"] | null; nutritionDays?: number } = {}) {
+async function setup(opts: { goalWeight?: number; nutrition?: UserDoc["nutrition"] | null; nutritionDays?: number; age?: number } = {}) {
   const db = newDb();
   await getOrCreateUser(db, 71, 71, "en", "Ann");
   const base = (await getUser(db, 71)) as UserDoc;
   await updateUser(db, 71, {
-    profile: { ...base.profile, goalWeight: opts.goalWeight ?? 75, sex: "male" },
+    profile: { ...base.profile, goalWeight: opts.goalWeight ?? 75, sex: "male", ...(opts.age ? { age: opts.age } : {}) },
     ...(opts.nutrition === null ? {} : { nutrition: opts.nutrition ?? { calories: 2200, protein: 160, fats: 70, carbs: 250 } }),
   });
   for (let d = 1; d <= (opts.nutritionDays ?? 13); d++) await setDayMeals(db, 71, isoDaysAgo(d), meal);
@@ -57,6 +57,18 @@ test("a stalled cut: the target drops by 150 kcal, carbs absorb it, the person i
   assert.match(s.messages[0], /0\.00\b/, "the trend, to two decimals");
   assert.match(s.messages[0], /0\.48\b/, "the goal's pace, to two decimals");
   assert.deepEqual(s.marked, ["cal_adjust"]);
+});
+
+// Under 16 there is no deficit (ADR-0019): the job may raise a target but never cuts it.
+test("under 16: a stalled cut changes nothing and says nothing; a stalled gain still rises", async () => {
+  const s = await setup({ age: 14, nutrition: { calories: 3000, protein: 160, fats: 70, carbs: 450 } });
+  assert.equal(await s.run(s.weighIns(FLAT_80)), false);
+  assert.equal(((await getUser(s.db, 71)) as UserDoc).nutrition?.calories, 3000);
+  assert.equal(s.messages.length, 0);
+  assert.deepEqual(s.marked, ["cal_adjust"]);
+  const up = await setup({ age: 14, goalWeight: 75, nutrition: { calories: 3000, protein: 160, fats: 70, carbs: 450 } });
+  assert.equal(await up.run(up.weighIns(FLAT_70)), true);
+  assert.equal(((await getUser(up.db, 71)) as UserDoc).nutrition?.calories, 3150);
 });
 
 test("a stalled gain: the target rises, and the message is the 'up' one", async () => {

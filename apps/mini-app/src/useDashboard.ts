@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import type { Lang } from "./i18n";
 import { registerLearnedMuscles } from "./logic/exerciseMuscles";
+import { withPolicy, type PolicyStatus } from "./logic/policyGate";
 import { useResume } from "./useResume";
 import type { Dashboard } from "./types";
 
@@ -18,6 +19,13 @@ export function useDashboard(setLang: (lang: Lang) => void) {
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
   const [onboardingPending, setOnboardingPending] = useState(false);
+  // True once the server answered in this session; the cached copy alone is not (the policy gate
+  // only trusts a fresh answer, so offline nobody is locked out).
+  const [fresh, setFresh] = useState(false);
+
+  const remember = (data: Dashboard) => {
+    try { localStorage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify(data)); } catch { /* cache is optional */ }
+  };
 
   const fetchDashboard = (quiet: boolean) => {
     if (!quiet) setLoading(true);
@@ -26,8 +34,9 @@ export function useDashboard(setLang: (lang: Lang) => void) {
       .then((data) => {
         registerLearnedMuscles(data.calendar?.learnedMuscles ?? []);
         setDashboard(data);
+        setFresh(true);
         setLang(data.lang);
-        try { localStorage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify(data)); } catch { /* cache is optional */ }
+        remember(data);
       })
       .catch(setError)
       .finally(() => setLoading(false));
@@ -70,5 +79,15 @@ export function useDashboard(setLang: (lang: Lang) => void) {
     return () => clearInterval(id);
   }, [waitingForPlan]);
 
-  return { dashboard, error, loading, onboardingPending, setOnboardingPending, load };
+  /** The accept reply's policy status, into state and the offline copy. */
+  const acceptPolicy = (policy: PolicyStatus) => {
+    setDashboard((d) => {
+      if (!d) return d;
+      const next = withPolicy(d, policy);
+      remember(next);
+      return next;
+    });
+  };
+
+  return { dashboard, error, loading, onboardingPending, setOnboardingPending, load, fresh, acceptPolicy };
 }
