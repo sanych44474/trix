@@ -3669,6 +3669,35 @@ paths:
                         id: {type: integer}
                   required: [data]
         '404': {$ref: '#/components/responses/NotFound'}
+  /api/v2/trainer/templates/{id}:
+    get:
+      operationId: getTrainerTemplate
+      description: >-
+        One saved template's content, so the trainer can see what a client will get before
+        assigning it. Days use the plan view's shape (no videos). Only the trainer who owns the
+        template can read it; another trainer's template is a 404.
+      security:
+      - telegramInitData: []
+      - appSession: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Template content
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/Envelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/TrainerTemplatePreview'}
+                  required: [data]
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
   /api/v2/trainer/client/{id}/card:
     get:
       operationId: getClientCard
@@ -6167,6 +6196,16 @@ components:
       properties:
         id: {type: integer}
         name: {type: string}
+    TrainerTemplatePreview:
+      type: object
+      required: [id, name, days]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        days:
+          type: array
+          items: {$ref: '#/components/schemas/PlanDay'}
+        methodology: {type: string, description: "The template's progression notes; absent when empty."}
     SchedulePayload:
       type: object
       required: [from, to, clients, sessions]

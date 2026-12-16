@@ -49,6 +49,8 @@ export type TrainerLogDay = operations["getTrainerLog"]["responses"][200]["conte
 export type TrainerLogSaved = operations["saveTrainerLog"]["responses"][200]["content"]["application/json"]["data"];
 export type WorkoutCopyExercise = Schemas["WorkoutCopyExercise"];
 export type Plan = Schemas["Plan"];
+/** One saved template's content, for the trainer's preview before assigning it. */
+export type TrainerTemplatePreview = Schemas["TrainerTemplatePreview"];
 export type Nutrition = Schemas["Nutrition"];
 export type ProfilePayload = Schemas["ProfilePayload"];
 export type SettingsPayload = Schemas["SettingsPayload"];

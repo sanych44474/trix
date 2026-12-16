@@ -25,10 +25,11 @@ import { trainerReportData } from "../features/trainer/trainer";
 import { botDeepLink } from "../notify/links";
 import { logInfo } from "../log";
 import { adaptPlan } from "../domain/planAdapt";
-import { escapeHtml, t } from "../locales/i18n";
+import { cleanAi, escapeHtml, t } from "../locales/i18n";
 import { nudgeOnboarding } from "../features/onboarding/nudge";
 import { miniAppUser } from "./auth";
 import { buildClientCardPayload } from "./clientCard";
+import { toView } from "./planApi";
 import { readJsonBody } from "./validate";
 import type { BankPlan, Env, UserDoc } from "../types";
 import { apiFailure } from "./apiError";
@@ -37,6 +38,7 @@ import { loadClientSnapshot } from "../features/trainer/clientSnapshot";
 
 const ROUTE = /^\/api\/trainer\/client\/(\d+)\/(card|note|flag|photo-request|interview-nudge|draft)$/;
 const ANSWER_ROUTE = /^\/api\/trainer\/question\/(\d+)\/answer$/;
+const TEMPLATE_ROUTE = /^\/api\/trainer\/templates\/(\d+)$/;
 const MAX_TEXT = 2000;
 
 /** "" clears (→ null); otherwise a trimmed string capped by validation. undefined = invalid. */
@@ -70,6 +72,24 @@ export async function handleTrainerApi(req: Request, url: URL, env: Env): Promis
       return { id: q.id, clientId: q.clientId, client: names.get(q.clientId), text: q.text, draft: q.aiDraft ?? "", status: q.status, ...(context ? { context } : {}) };
     });
     return Response.json({ questions: out }, { headers: { "cache-control": "no-store" } });
+  }
+
+  // One template's content, so the trainer sees what a client will get before assigning it. Days
+  // come in the plan view's shape (planApi toView). Scoped to the trainer: another trainer's
+  // template and a missing one are the same 404.
+  const tplMatch = TEMPLATE_ROUTE.exec(url.pathname);
+  if (tplMatch) {
+    if (req.method !== "GET") return typedFailure(405, "validation_error", "method not allowed");
+    const id = Number(tplMatch[1]);
+    const tpl = await getTrainerTemplate(env.DB, user._id, id);
+    if (!tpl) return typedFailure(404, "not_found", "not found");
+    const methodology = cleanAi(tpl.plan.methodology ?? "").trim();
+    return Response.json({
+      id,
+      name: tpl.name,
+      days: toView(tpl.plan.split ?? [], new Map(), user.lang),
+      ...(methodology ? { methodology } : {}),
+    }, { headers: { "cache-control": "no-store" } });
   }
 
   // Program templates — list / delete / assign (activate for a client).

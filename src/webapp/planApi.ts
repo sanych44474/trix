@@ -36,7 +36,7 @@ const PLAN_EDIT_CODE: Record<PlanEditErrorCode, V2ErrorCode> = {
   injury: "conflict",
 };
 
-interface PlanExerciseView {
+export interface PlanExerciseView {
   index: number;
   name: string;
   sets: string;
@@ -49,7 +49,7 @@ interface PlanExerciseView {
   ssGroup?: string;
   wmode?: "total" | "perSide" | "perHand";
 }
-interface PlanDayView {
+export interface PlanDayView {
   weekday: number;
   name: string; // localized weekday name
   muscleGroup: string;
@@ -88,7 +88,8 @@ async function resolveVideos(env: Env, userId: number, days: PlanDay[]): Promise
   return map;
 }
 
-function toView(days: PlanDay[], videos: Map<string, ExerciseVideo>, lang: Lang): PlanDayView[] {
+/** A plan's days as the apps read them. Also the trainer's template preview (trainerApi.ts), with no videos. */
+export function toView(days: PlanDay[], videos: Map<string, ExerciseVideo>, lang: Lang): PlanDayView[] {
   return [...days]
     .sort((a, b) => a.weekday - b.weekday)
     .map((d) => ({

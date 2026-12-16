@@ -12,6 +12,9 @@ import { ClientCardView } from "./ClientCardView";
 import { ClientLogView } from "./ClientLogView";
 import { AiCoachView } from "./AiCoachView";
 import { ProgramSharingView, TrainerReportView } from "./TrainerTools";
+import { TemplatePreview } from "./TemplatePreview";
+import { TEMPLATE_EVENTS } from "../logic/templatePreview";
+import { track } from "../logic/track";
 import { ClientContext } from "./ClientContext";
 import { answerToSend } from "../logic/questionAnswer";
 
@@ -263,7 +266,7 @@ export function TrainerWorkspace({ dashboard, lang, onOpenPlan, initialClientId 
     if (!assignTemplateId || !assignClientId) return;
     setTemplateNote(null);
     void act("tpl-assign", "/api/v2/trainer/templates", { action: "assign", id: Number(assignTemplateId), clientId: Number(assignClientId) })
-      .then((ok) => { if (ok) { setTemplateNote(t(lang, "template_assigned_note")); setAssignTemplateId(""); setAssignClientId(""); } });
+      .then((ok) => { if (ok) { track(TEMPLATE_EVENTS.assignDone); setTemplateNote(t(lang, "template_assigned_note")); setAssignTemplateId(""); setAssignClientId(""); } });
   };
 
   if (error) return <WorkspaceError lang={lang} onRetry={() => { setError(false); void load().catch(() => setError(true)); }} />;
@@ -325,11 +328,13 @@ export function TrainerWorkspace({ dashboard, lang, onOpenPlan, initialClientId 
     <Panel tone="muted">
       <div className="section-head"><div><span className="eyebrow">{t(lang, "templates_eyebrow")}</span><h2>{t(lang, "templates_title")}</h2></div><span className="tag">{templates?.templates.length ?? 0}</span></div>
       {hasTemplates ? <div className="record-list">{templates!.templates.map((tpl) => <div className="record-row" key={tpl.id}><strong>{tpl.name}</strong><button className="button button-ghost" disabled={busy === `tpl-del:${tpl.id}`} onClick={() => void act(`tpl-del:${tpl.id}`, "/api/v2/trainer/templates", { action: "delete", id: tpl.id })}>{busy === `tpl-del:${tpl.id}` ? "…" : t(lang, "delete_template_btn")}</button></div>)}</div> : <p className="muted">{t(lang, "no_templates_hint")}</p>}
+      {/* Choose a template, see what it holds, then pick the client and assign. */}
+      {hasTemplates && clients.length > 0 && <select value={assignTemplateId} onChange={(event) => setAssignTemplateId(event.target.value)}>
+        <option value="">{t(lang, "pick_template_label")}</option>
+        {templates!.templates.map((tpl) => <option key={tpl.id} value={tpl.id}>{tpl.name}</option>)}
+      </select>}
+      {hasTemplates && clients.length > 0 && assignTemplateId && <TemplatePreview lang={lang} templateId={Number(assignTemplateId)} />}
       {hasTemplates && clients.length > 0 && <div className="input-row">
-        <select value={assignTemplateId} onChange={(event) => setAssignTemplateId(event.target.value)}>
-          <option value="">{t(lang, "pick_template_label")}</option>
-          {templates!.templates.map((tpl) => <option key={tpl.id} value={tpl.id}>{tpl.name}</option>)}
-        </select>
         <select value={assignClientId} onChange={(event) => setAssignClientId(event.target.value)}>
           <option value="">{t(lang, "pick_client_label")}</option>
           {clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}

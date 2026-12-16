@@ -5,6 +5,9 @@ import { useEffect, useState } from "react";
 import { api, typedBody } from "../api";
 import { t, type Lang } from "../i18n";
 import { Panel, WorkspaceError, type ClientSummary, type TrainerTemplates } from "./shared";
+import { TemplatePreview } from "./TemplatePreview";
+import { TEMPLATE_EVENTS } from "../logic/templatePreview";
+import { track } from "../logic/track";
 
 export function ProgramSharingView({ lang, clients, onBack }: { lang: Lang; clients: ClientSummary[]; onBack: () => void }) {
   const [templates, setTemplates] = useState<TrainerTemplates["templates"] | null>(null);
@@ -53,6 +56,7 @@ export function ProgramSharingView({ lang, clients, onBack }: { lang: Lang; clie
         method: "POST", idempotencyKey: true, body: typedBody<"assignTrainerTemplate">({ templateId: Number(templateId), clientIds: picked }),
       });
       setNote(t(lang, "tt_assign_done", { ok: r.assigned, total: r.total }));
+      if (r.assigned > 0) track(TEMPLATE_EVENTS.assignDone);
       setPicked([]);
     } catch { setError(true); } finally { setBusy(null); }
   };
@@ -71,6 +75,7 @@ export function ProgramSharingView({ lang, clients, onBack }: { lang: Lang; clie
           <option value="">{t(lang, "pick_template_label")}</option>
           {templates.map((tpl) => <option key={tpl.id} value={tpl.id}>{tpl.name}</option>)}
         </select>
+        {templateId && <TemplatePreview lang={lang} templateId={Number(templateId)} />}
         <div className="button-row">
           <button className="button button-primary" disabled={busy !== null || !templateId} onClick={() => void publish("library")}>{busy === "pub:library" ? "…" : t(lang, "tt_publish_library_btn")}</button>
           <button className="button button-ghost" disabled={busy !== null || !templateId} onClick={() => void publish("link")}>{busy === "pub:link" ? "…" : t(lang, "tt_publish_link_btn")}</button>
@@ -79,13 +84,6 @@ export function ProgramSharingView({ lang, clients, onBack }: { lang: Lang; clie
       {link && <div className="save-note"><strong>{t(lang, "tt_link_ready")}</strong> <small>{link}</small></div>}
     </Panel>}
 
-    <Panel tone="muted">
-      <div className="section-head"><div><span className="eyebrow">{t(lang, "tt_publish_title")}</span><h2>{t(lang, "tt_publish_mine_btn")}</h2></div></div>
-      <div className="input-row">
-        <input value={myName} maxLength={48} placeholder={t(lang, "tt_my_plan_name_ph")} onChange={(event) => setMyName(event.target.value)} />
-        <button className="button button-ghost" disabled={busy !== null || !myName.trim()} onClick={() => void publishMine()}>{busy === "mine" ? "…" : t(lang, "tt_publish_mine_btn")}</button>
-      </div>
-    </Panel>
 
     <Panel>
       <div className="section-head"><div><span className="eyebrow">{t(lang, "tt_assign_eyebrow")}</span><h2>{t(lang, "tt_assign_title")}</h2></div></div>
@@ -100,6 +98,13 @@ export function ProgramSharingView({ lang, clients, onBack }: { lang: Lang; clie
       </>}
     </Panel>
     {note && <div className="save-note">{note}</div>}
+    <Panel tone="muted">
+      <div className="section-head"><div><span className="eyebrow">{t(lang, "tt_publish_title")}</span><h2>{t(lang, "tt_publish_mine_btn")}</h2></div></div>
+      <div className="input-row">
+        <input value={myName} maxLength={48} placeholder={t(lang, "tt_my_plan_name_ph")} onChange={(event) => setMyName(event.target.value)} />
+        <button className="button button-ghost" disabled={busy !== null || !myName.trim()} onClick={() => void publishMine()}>{busy === "mine" ? "…" : t(lang, "tt_publish_mine_btn")}</button>
+      </div>
+    </Panel>
   </div>;
 }
 

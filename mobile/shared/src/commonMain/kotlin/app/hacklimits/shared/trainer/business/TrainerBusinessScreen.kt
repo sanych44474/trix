@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.hacklimits.shared.resources.Res
 import app.hacklimits.shared.resources.*
+import app.hacklimits.shared.trainertools.TemplatePreviewPanel
 import app.hacklimits.shared.ui.errorText
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -425,6 +426,7 @@ private fun TemplatesSection(
     modifier: Modifier,
 ) {
     var pickedClient by remember { mutableStateOf<Int?>(null) }
+    var previewId by remember { mutableStateOf<Int?>(null) }
     LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (templates == null) {
             item { LoadingOrRetry(busy, onRetry) }
@@ -446,6 +448,12 @@ private fun TemplatesSection(
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(t.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        // See what the template holds before assigning it.
+                        val previewing = previewId == t.id
+                        TextButton(onClick = { previewId = if (previewing) null else t.id }) {
+                            Text(stringResource(if (previewing) Res.string.tpl_preview_hide else Res.string.tpl_preview_show), maxLines = 1)
+                        }
+                        if (previewing) TemplatePreviewPanel(t.id.toLong())
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             OutlinedButton(
                                 onClick = { pickedClient?.let { onAssign(t.id, it) } },

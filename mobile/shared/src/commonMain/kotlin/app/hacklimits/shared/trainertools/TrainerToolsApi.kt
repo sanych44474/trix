@@ -1,6 +1,7 @@
 package app.hacklimits.shared.trainertools
 
 import app.hacklimits.shared.data.ApiClient
+import app.hacklimits.shared.data.Plan
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -19,6 +20,18 @@ import kotlinx.serialization.json.putJsonArray
 @Serializable data class ShareTemplate(val id: Long, val name: String)
 
 @Serializable private data class TemplateList(val templates: List<ShareTemplate> = emptyList())
+
+/**
+ * GET /api/v2/trainer/templates/{id}: one template's content, read before assigning it. Days use
+ * the plan view's shape (no videos). [methodology] is absent when the template has none.
+ */
+@Serializable
+data class TemplatePreview(
+    val id: Long,
+    val name: String,
+    val days: List<Plan.Day> = emptyList(),
+    val methodology: String? = null,
+)
 
 /** POST /api/v2/trainer/share/template. [link] is set for link mode only. */
 @Serializable data class ShareTemplateResult(val ok: Boolean = false, val code: String = "", val name: String = "", val link: String? = null)
@@ -67,6 +80,10 @@ data class TrainerReport(
 class TrainerToolsApi(private val api: ApiClient) {
     suspend fun templates(): List<ShareTemplate> =
         api.unwrap<TemplateList>(api.http.get("api/v2/trainer/templates") { api.authorize(this) }).templates
+
+    /** 404 for a template that is not this trainer's (or no longer exists). */
+    suspend fun template(id: Long): TemplatePreview =
+        api.unwrap(api.http.get("api/v2/trainer/templates/$id") { api.authorize(this) })
 
     suspend fun publishTemplate(templateId: Long, library: Boolean, key: String): ShareTemplateResult =
         api.unwrap(post("api/v2/trainer/share/template", buildJsonObject {

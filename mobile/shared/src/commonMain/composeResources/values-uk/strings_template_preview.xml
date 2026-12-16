@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Template preview before assigning (TemplatePreviewPanel.kt) -->
+    <string name="tpl_preview_title">Що отримає клієнт</string>
+    <string name="tpl_preview_totals">Тренувальних днів: %1$d · вправ: %2$d</string>
+    <string name="tpl_preview_empty">У цьому шаблоні ще немає тренувальних днів.</string>
+    <string name="tpl_preview_error">Не вдалося завантажити шаблон.</string>
+    <string name="tpl_preview_retry">Спробувати ще</string>
+    <string name="tpl_preview_notes">Нотатки щодо прогресії</string>
+    <string name="tpl_preview_day_meta">Вправ: %1$d</string>
+    <string name="tpl_preview_show">Переглянути</string>
+    <string name="tpl_preview_hide">Сховати</string>
+</resources>
