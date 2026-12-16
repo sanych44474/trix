@@ -30,7 +30,8 @@ import { appMarkup } from "../notify/appKeyboard";
 import { notifySafely } from "../notify/notify";
 import { miniAppUser } from "./auth";
 import { buildWorkoutTodayPayload, saveWorkout, validateSaveBody } from "./workout";
-import { readJsonBody } from "./validate";
+import { trainerLog, trainerVoice } from "./bodySchemas";
+import { readBody } from "./validate";
 import { typedFailure } from "./failure";
 import { apiFailure } from "./apiError";
 
@@ -68,12 +69,12 @@ export async function handleTrainerLogApi(req: Request, url: URL, env: Env): Pro
     }
 
     if (path === "/api/trainer/log" && req.method === "POST") {
-      const parsed = await readJsonBody(req);
+      const parsed = await readBody(req, trainerLog);
       if (!parsed.ok) return parsed.response;
-      const body = (parsed.body ?? {}) as { clientId?: unknown; date?: unknown; baseSavedAt?: unknown };
-      const client = await getClientForTrainer(env.DB, trainer._id, Number(body.clientId));
+      const body = parsed.value;
+      const client = await getClientForTrainer(env.DB, trainer._id, body.clientId);
       if (!client) return typedFailure(404, "not_found", "not found");
-      const v = validateSaveBody(parsed.body);
+      const v = validateSaveBody(body);
       if ("error" in v) return typedFailure(400, "validation_error", v.error);
       const day = clientDate(client, body.date);
       if ("error" in day) return typedFailure(400, "validation_error", day.error);
@@ -111,12 +112,12 @@ export async function handleTrainerLogApi(req: Request, url: URL, env: Env): Pro
     }
 
     if (path === "/api/trainer/voice" && req.method === "POST") {
-      const parsed = await readJsonBody(req);
+      const parsed = await readBody(req, trainerVoice);
       if (!parsed.ok) return parsed.response;
-      const body = (parsed.body ?? {}) as { clientId?: unknown; text?: unknown; date?: unknown };
-      const client = await getClientForTrainer(env.DB, trainer._id, Number(body.clientId));
+      const body = parsed.value;
+      const client = await getClientForTrainer(env.DB, trainer._id, body.clientId);
       if (!client) return typedFailure(404, "not_found", "not found");
-      const text = typeof body.text === "string" ? body.text.trim() : "";
+      const text = body.text.trim();
       if (!text || text.length > MAX_VOICE_TEXT) return typedFailure(400, "validation_error", "text");
       const day = clientDate(client, body.date);
       if ("error" in day) return typedFailure(400, "validation_error", day.error);

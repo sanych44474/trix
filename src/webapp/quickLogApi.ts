@@ -9,6 +9,8 @@ import { parseMeasurements, parseWorkoutText } from "../domain/workoutText";
 import { CARDIO_TYPES, cardioName } from "../domain/cardioPlan";
 import { cleanAi } from "../locales/i18n";
 import { miniAppUser } from "./auth";
+import { quickLog } from "./bodySchemas";
+import { readBody } from "./validate";
 import { logError, logInfo } from "../log";
 import type { Env, MealEntry, SetEntry, Weekday } from "../types";
 
@@ -32,12 +34,9 @@ export async function handleQuickLogApi(req: Request, url: URL, env: Env): Promi
   const user = await miniAppUser(req, url, env);
   if (!user) return new Response("unauthorized", { status: 401 });
 
-  let body: QuickLogBody;
-  try {
-    body = (await req.json()) as QuickLogBody;
-  } catch {
-    return new Response("bad request", { status: 400 });
-  }
+  const parsed = await readBody(req, quickLog);
+  if (!parsed.ok) return parsed.response;
+  const body: QuickLogBody = parsed.value;
 
   const { date: today, weekday } = localParts(user.profile.timezone);
   try {

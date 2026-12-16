@@ -15,7 +15,8 @@ import { MAX_KCAL_PER_100G, MAX_MACRO_G_PER_100G } from "../domain/foodPlausible
 import { type FoodItem, aiProductLookup, decodeEntities, fatSecretSearch, offPer100 } from "./foodDb";
 import { bumpLearned, learnedByBarcode, rememberFoods, searchLearned } from "../adapters/d1/v2FoodLearned";
 import { searchCatalog } from "../domain/foodCatalog";
-import { readJsonBody } from "./validate";
+import { nutritionAction } from "./bodySchemas";
+import { readBody } from "./validate";
 import { logInfo } from "../log";
 import type { Env, MealEntry, NutritionTargets, UserDoc } from "../types";
 import { apiFailure } from "./apiError";
@@ -70,12 +71,11 @@ export async function handleNutritionApi(req: Request, url: URL, env: Env): Prom
   }
   if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
 
-  // Each action below already bounds-checks its own fields (grams/kcal/macro ranges, factor
-  // whitelist, index bounds) -- that per-action logic stays as-is; readJsonBody just adds the
-  // size cap and consistent malformed-JSON handling this endpoint was missing.
-  const parsedNutrition = await readJsonBody(req);
+  // The envelope (action, field types) is checked by nutritionAction; each action below still
+  // bounds-checks its own ranges (grams/kcal/macros, factor whitelist, index bounds).
+  const parsedNutrition = await readBody(req, nutritionAction);
   if (!parsedNutrition.ok) return parsedNutrition.response;
-  const body = parsedNutrition.body as Record<string, unknown>;
+  const body = parsedNutrition.value;
   const action = String(body.action);
 
   if (action === "grocery") {

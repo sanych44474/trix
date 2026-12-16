@@ -12,7 +12,8 @@ import { getOwnerChatId, recordAudit } from "../adapters/d1/v2Admin";
 import { listFeedback, updateFeedback } from "../adapters/d1/v2Feedback";
 import { recordInbox } from "../adapters/d1/v2Inbox";
 import { FEEDBACK_CATEGORIES, FEEDBACK_STATUSES, type FeedbackCategory, type FeedbackStatus } from "../domain/feedbackTriage";
-import { readJsonBody } from "./validate";
+import { ownerAnnounce, ownerCleanup, ownerFeedbackReply, ownerFeedbackUpdate, ownerImage } from "./bodySchemas";
+import { readBody } from "./validate";
 import { getUser, listInactive, listOnboardedUsers, updateUser, patchReminders } from "../adapters/d1/v2Users";
 import { appMarkup } from "../notify/appKeyboard";
 import { deleteUserData } from "../adapters/d1/v2Account";
@@ -45,7 +46,7 @@ export async function handleOwnerApi(req: Request, url: URL, env: Env): Promise<
   if (req.method === "GET" && path === "/api/owner/report") {
     const section = url.searchParams.get("section") ?? "overview";
     let html: string;
-    if (section === "ai") html = await orAI(env.DB, env);
+    if (section === "ai") html = await orAI(env.DB, env, user.lang);
     else if (section === "trainers") html = await orTrainers(env.DB);
     else if (section === "onboarding") html = await orOnboarding(env.DB);
     else if (section === "errors") html = await orErrors(env.DB);
@@ -75,11 +76,11 @@ export async function handleOwnerApi(req: Request, url: URL, env: Env): Promise<
   // Batches of RELEASE_BATCH by ascending account id: `after` is the last id the previous batch
   // reached, so each tap continues where the last stopped and nobody gets it twice.
   if (req.method === "POST" && path === "/api/owner/announce") {
-    const parsed = await readJsonBody(req);
+    const parsed = await readBody(req, ownerAnnounce);
     if (!parsed.ok) return parsed.response;
-    const b = parsed.body as Record<string, unknown>;
-    const text = typeof b.text === "string" ? b.text.trim().slice(0, 3000) : "";
-    const after = Math.max(0, Math.round(Number(b.after) || 0));
+    const b = parsed.value;
+    const text = b.text.trim().slice(0, 3000);
+    const after = Math.max(0, Math.round(b.after || 0));
     if (!text) return typedFailure(400, "validation_error", "bad request");
     const queue = broadcastQueue(env);
     if (queue) {
@@ -115,9 +116,9 @@ export async function handleOwnerApi(req: Request, url: URL, env: Env): Promise<
   // Promo / story picture: FLUX on Workers AI (within the daily neuron budget), delivered to the
   // owner's own chat so it can be forwarded or saved from Telegram.
   if (req.method === "POST" && path === "/api/owner/image") {
-    const parsed = await readJsonBody(req);
+    const parsed = await readBody(req, ownerImage);
     if (!parsed.ok) return parsed.response;
-    const prompt = typeof (parsed.body as { prompt?: unknown }).prompt === "string" ? (parsed.body as { prompt: string }).prompt.trim().slice(0, 1000) : "";
+    const prompt = parsed.value.prompt.trim().slice(0, 1000);
     if (prompt.length < 3) return typedFailure(400, "validation_error", "bad request");
     let jpeg: Uint8Array;
     try {
@@ -144,9 +145,9 @@ export async function handleOwnerApi(req: Request, url: URL, env: Env): Promise<
   // The owner's reply to a feedback author: same delivery as the bot's Reply button.
   const fbReply = /^\/api\/owner\/feedback\/(\d+)\/reply$/.exec(path);
   if (req.method === "POST" && fbReply) {
-    const parsed = await readJsonBody(req);
+    const parsed = await readBody(req, ownerFeedbackReply);
     if (!parsed.ok) return parsed.response;
-    const text = String((parsed.body as Record<string, unknown>).text ?? "").trim();
+    const text = parsed.value.text.trim();
     if (!text || text.length > MAX_FEEDBACK_REPLY) return typedFailure(400, "validation_error", "bad request");
     const result = await replyToFeedback(env, { api: rawTelegramApi(env) }, Number(fbReply[1]), text);
     if (result === "not_found") return typedFailure(404, "not_found", "not found");
@@ -154,9 +155,9 @@ export async function handleOwnerApi(req: Request, url: URL, env: Env): Promise<
   }
   const fbMatch = /^\/api\/owner\/feedback\/(\d+)$/.exec(path);
   if (req.method === "POST" && fbMatch) {
-    const parsed = await readJsonBody(req);
+    const parsed = await readBody(req, ownerFeedbackUpdate);
     if (!parsed.ok) return parsed.response;
-    const b = parsed.body as Record<string, unknown>;
+    const b = parsed.value;
     const status = (FEEDBACK_STATUSES as readonly string[]).includes(String(b.status)) ? (b.status as FeedbackStatus) : undefined;
     const category = (FEEDBACK_CATEGORIES as readonly string[]).includes(String(b.category)) ? (b.category as FeedbackCategory) : undefined;
     if (!status && !category) return typedFailure(400, "validation_error", "bad request");
@@ -237,10 +238,10 @@ export async function handleOwnerApi(req: Request, url: URL, env: Env): Promise<
   // count; with confirm: true, purge every eligible candidate. Same selection and per-user purge
   // as bot/cleanup.ts, audited per user.
   if (req.method === "POST" && path === "/api/owner/cleanup") {
-    const parsed = await readJsonBody(req);
+    const parsed = await readBody(req, ownerCleanup);
     if (!parsed.ok) return parsed.response;
     const candidates = await listCleanupCandidates(env.DB, user._id);
-    if ((parsed.body as { confirm?: unknown }).confirm !== true) {
+    if (parsed.value.confirm !== true) {
       return Response.json({ count: candidates.length, days: INACTIVE_DAYS }, { headers: { "cache-control": "no-store" } });
     }
     const deleted = await purgeCleanupCandidates(env, env.DB, user._id, candidates);

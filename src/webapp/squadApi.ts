@@ -11,7 +11,8 @@
 import { createAppSquad, deleteSquad, getSquad, isAppSquad, leaveSquad, squadCompletedDates, squadMembers, squadsForUser } from "../adapters/d1/v2Gamification";
 import { botDeepLink } from "../notify/links";
 import { logInfo } from "../log";
-import { readJsonBody } from "./validate";
+import { squadAction } from "./bodySchemas";
+import { readBody } from "./validate";
 import { localParts } from "../domain/localTime";
 import { weekStartStr } from "../domain/records";
 import { squadMedal, squadWeek } from "../domain/squad";
@@ -30,11 +31,11 @@ export async function handleSquadsApi(req: Request, url: URL, env: Env): Promise
   if (!user) return typedFailure(401, "unauthorized", "unauthorized");
 
   if (req.method === "POST") {
-    const parsed = await readJsonBody(req);
+    const parsed = await readBody(req, squadAction);
     if (!parsed.ok) return parsed.response;
-    const b = parsed.body as Record<string, unknown>;
+    const b = parsed.value;
     if (b.action === "create") {
-      const title = typeof b.title === "string" ? b.title.trim().slice(0, 40) : "";
+      const title = (b.title ?? "").trim().slice(0, 40);
       if (!title) return typedFailure(400, "validation_error", "bad request");
       if ((await squadsForUser(env.DB, user._id)).length >= MAX_SQUADS_PER_USER) return Response.json({ ok: false, reason: "too_many" });
       const squad = await createAppSquad(env.DB, title, user._id);
@@ -42,12 +43,12 @@ export async function handleSquadsApi(req: Request, url: URL, env: Env): Promise
       return Response.json({ ok: true, id: squad.chatId });
     }
     if (b.action === "join") {
-      const result = await joinByInviteCode(env.DB, user._id, typeof b.code === "string" ? b.code : "");
+      const result = await joinByInviteCode(env.DB, user._id, b.code ?? "");
       if (result === "joined") logInfo("squad_joined", { source: "webapp" });
       return Response.json({ ok: result === "joined" || result === "already", reason: result });
     }
     if (b.action === "leave") {
-      const id = Number(b.id);
+      const id = b.id ?? NaN;
       if (!Number.isFinite(id) || !(await leaveSquad(env.DB, id, user._id))) return typedFailure(404, "not_found", "not found");
       if (!(await squadMembers(env.DB, id)).length) await deleteSquad(env.DB, id); // last one out closes it
       return Response.json({ ok: true });

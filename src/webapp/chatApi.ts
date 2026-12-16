@@ -13,7 +13,8 @@ import { appMarkup } from "../notify/appKeyboard";
 import { cleanAiText, escapeHtml, t } from "../locales/i18n";
 import { logInfo } from "../log";
 import { miniAppUser } from "./auth";
-import { readJsonBody } from "./validate";
+import { chatDraft, chatSend } from "./bodySchemas";
+import { type FieldSchema, readBody } from "./validate";
 import { runIdempotent } from "../adapters/d1/v2Idempotency";
 import type { Env, UserDoc } from "../types";
 
@@ -68,14 +69,16 @@ export async function handleChatApi(req: Request, url: URL, env: Env): Promise<R
   }
 
   if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
-  const parsed = await readJsonBody(req);
+  if (url.pathname !== "/api/chat" && url.pathname !== "/api/chat/draft") return typedFailure(404, "not_found", "not found");
+  const bodySchema: FieldSchema<{ with?: number; text?: string }> = url.pathname === "/api/chat/draft" ? chatDraft : chatSend;
+  const parsed = await readBody(req, bodySchema);
   if (!parsed.ok) return parsed.response;
-  const body = parsed.body as Record<string, unknown>;
+  const body = parsed.value;
   const peer = await chatPeer(env, user, Number(body.with) || undefined);
   if (!peer) return typedFailure(404, "not_found", "not found");
 
   if (url.pathname === "/api/chat") {
-    const text = typeof body.text === "string" ? body.text.trim().slice(0, MAX_CHAT_TEXT) : "";
+    const text = (body.text ?? "").trim().slice(0, MAX_CHAT_TEXT);
     if (!text) return typedFailure(400, "validation_error", "bad request");
     const res = await runIdempotent(env.DB, user._id, req.headers.get("idempotency-key"), async () => {
       const quietSince = new Date(Date.now() - CHAT_PUSH_QUIET_MIN * 60_000).toISOString();

@@ -20,7 +20,8 @@ import { localParts } from "../domain/localTime";
 import { REMINDER_KEYS } from "../domain/reminderTypes";
 import { escapeHtml, t } from "../locales/i18n";
 import { miniAppUser } from "./auth";
-import { readJsonBody } from "./validate";
+import { settingsAction } from "./bodySchemas";
+import { readBody } from "./validate";
 import type { Env, Lang, UserDoc } from "../types";
 import { hasTelegramChat } from "../domain/delivery";
 import { apiFailure } from "./apiError";
@@ -81,11 +82,10 @@ export async function handleSettingsApi(req: Request, url: URL, env: Env): Promi
   }
   if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
 
-  // Each action below already validates its own fields; readJsonBody adds the size cap and
-  // uniform malformed-JSON handling this endpoint was missing.
-  const parsedSettings = await readJsonBody(req);
+  // The envelope is checked by settingsAction; each action below validates its own ranges.
+  const parsedSettings = await readBody(req, settingsAction);
   if (!parsedSettings.ok) return parsedSettings.response;
-  const body = parsedSettings.body as Record<string, unknown>;
+  const body = parsedSettings.value;
   const action = String(body.action);
 
   try {

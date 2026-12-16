@@ -26,7 +26,8 @@ import { localParts } from "../domain/localTime";
 import { cleanAiText, escapeHtml, t } from "../locales/i18n";
 import { weekdayName } from "../render/telegramText";
 import { miniAppUser } from "./auth";
-import { readJsonBody } from "./validate";
+import { coachAsk, coachFeedback } from "./bodySchemas";
+import { readBody } from "./validate";
 import type { Env } from "../types";
 
 import { sendBestEffort as tgSend } from "../adapters/telegram/rawApi";
@@ -73,11 +74,11 @@ export async function handleCoachApi(req: Request, url: URL, env: Env): Promise<
   // feedback table and the owner (same store as /feedback and the bot coach's button).
   if (url.pathname === "/api/coach/feedback") {
     if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
-    const parsed = await readJsonBody(req);
+    const parsed = await readBody(req, coachFeedback);
     if (!parsed.ok) return parsed.response;
-    const b = parsed.body as Record<string, unknown>;
-    const summary = typeof b.summary === "string" ? b.summary.trim().slice(0, 600) : "";
-    const original = typeof b.original === "string" ? b.original.trim().slice(0, 1000) : "";
+    const b = parsed.value;
+    const summary = b.summary.trim().slice(0, 600);
+    const original = (b.original ?? "").trim().slice(0, 1000);
     if (summary.length < 2) return typedFailure(400, "validation_error", "bad request");
     const res = await runIdempotent(env.DB, user._id, req.headers.get("idempotency-key"), async () => {
       await storeFeedback(env, (chatId, html, replyMarkup) => tgSend(env, chatId, html, replyMarkup), { userId: user._id, username: user.username, timezone: user.profile.timezone }, summary, { original });
@@ -89,10 +90,10 @@ export async function handleCoachApi(req: Request, url: URL, env: Env): Promise<
   if (url.pathname !== "/api/coach/ask") return typedFailure(404, "not_found", "not found");
   if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
 
-  const parsed = await readJsonBody(req);
+  const parsed = await readBody(req, coachAsk);
   if (!parsed.ok) return parsed.response;
-  const body = parsed.body as Record<string, unknown>;
-  const question = typeof body.question === "string" ? body.question.trim() : "";
+  const body = parsed.value;
+  const question = body.question.trim();
   if (!question || question.length > MAX_QUESTION) return typedFailure(400, "validation_error", "bad request");
 
   const [plan, recent] = await Promise.all([

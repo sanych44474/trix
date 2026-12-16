@@ -5,7 +5,8 @@ import { acceptPolicy, getPolicyAcceptance } from "../adapters/d1/v2Policy";
 import { PRIVACY_POLICY_VERSION, policyStatus } from "../domain/policy";
 import { miniAppUser } from "./auth";
 import { typedFailure } from "./failure";
-import { object, readJsonBody, str, validateBody } from "./validate";
+import { policyAccept } from "./bodySchemas";
+import { readJsonBody, validateBody } from "./validate";
 import type { Env } from "../types";
 
 export async function handlePolicyApi(req: Request, url: URL, env: Env): Promise<Response> {
@@ -15,7 +16,7 @@ export async function handlePolicyApi(req: Request, url: URL, env: Env): Promise
   if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
   const parsed = await readJsonBody(req);
   if (!parsed.ok) return parsed.response;
-  const v = validateBody(parsed.body, object({ version: str({ min: 1, max: 40 }) }));
+  const v = validateBody(parsed.body, policyAccept);
   if (!v.ok) return v.response;
   if (v.value.version !== PRIVACY_POLICY_VERSION) return typedFailure(409, "conflict", "policy_version_changed");
   await acceptPolicy(env.DB, user._id, PRIVACY_POLICY_VERSION);

@@ -7,7 +7,8 @@ import { deleteWorkoutDraft, getWorkoutLog, listStrength, putWorkoutDraft, recen
 import { getActivePlan } from "../adapters/d1/v2Plans";
 import { runIdempotent, WORKOUT_SAVE_WINDOW_HOURS } from "../adapters/d1/v2Idempotency";
 import { miniAppUser } from "./auth";
-import { num, object, readJsonBody, str, validateBody } from "./validate";
+import { workoutCustom, workoutDraft, workoutFeel, workoutRest } from "./bodySchemas";
+import { readJsonBody, validateBody } from "./validate";
 import { plateauReport } from "../domain/plateau";
 import { aiText } from "../ai/index";
 import { cleanAi } from "../locales/i18n";
@@ -115,9 +116,10 @@ export async function handleWorkoutApi(req: Request, url: URL, env: Env): Promis
     if (req.method === "POST" && path === "/api/workout/feel") {
       const parsed = await readJsonBody(req);
       if (!parsed.ok) return parsed.response;
-      const body = parsed.body as { date?: unknown; feel?: unknown } | null;
-      const feel = parseFeel(body?.feel);
-      const date = typeof body?.date === "string" ? body.date : "";
+      const fv = validateBody(parsed.body, workoutFeel);
+      if (!fv.ok) return fv.response;
+      const feel = parseFeel(fv.value.feel);
+      const date = fv.value.date;
       const dateErr = validateEditDate(date, user);
       if (!feel || dateErr) return typedFailure(400, "validation_error", dateErr ?? "bad feel");
       const updated = await setSessionFeelRpe(env.DB, user._id, date, FEEL_RPE[feel]);
@@ -126,7 +128,7 @@ export async function handleWorkoutApi(req: Request, url: URL, env: Env): Promis
     if (req.method === "POST" && path === "/api/workout/custom") {
       const parsed = await readJsonBody(req);
       if (!parsed.ok) return parsed.response;
-      const v = validateBody(parsed.body, object({ name: str({ max: 200 }) }));
+      const v = validateBody(parsed.body, workoutCustom);
       if (!v.ok) return v.response;
       const name = v.value.name.trim().slice(0, 80);
       if (name.length < 2) return typedFailure(400, "validation_error", "bad request");
@@ -145,7 +147,7 @@ export async function handleWorkoutApi(req: Request, url: URL, env: Env): Promis
       const parsed = await readJsonBody(req);
       if (!parsed.ok) return parsed.response;
       // Same bounds as the bot's rest buttons (onRestTimer): 30s..15min.
-      const v = validateBody(parsed.body, object({ seconds: num({ min: 30, max: 900 }) }));
+      const v = validateBody(parsed.body, workoutRest);
       if (!v.ok) return v.response;
       // The client that starts a rest owns its notification (ADR-0011). The native app rings its own
       // alarm, so a Telegram message would be a duplicate -- and app builds up to 0.3.1 still ask for
@@ -197,7 +199,7 @@ export async function handleWorkoutApi(req: Request, url: URL, env: Env): Promis
       }
       const parsed = await readJsonBody(req);
       if (!parsed.ok) return parsed.response;
-      const v = validateBody(parsed.body, object({ body: str({ max: MAX_DRAFT_CHARS }) }));
+      const v = validateBody(parsed.body, workoutDraft);
       if (!v.ok) return v.response;
       const updatedAt = await putWorkoutDraft(env.DB, user._id, dateQ, v.value.body);
       return Response.json({ ok: true, updatedAt });
@@ -209,7 +211,6 @@ export async function handleWorkoutApi(req: Request, url: URL, env: Env): Promis
 }
 
 // 30 exercises x 20 sets of JSON fits comfortably; anything bigger is not a real logger state.
-const MAX_DRAFT_CHARS = 60_000;
 
 // Edit window guard: only a real calendar date, today or up to 14 days back (user's timezone).
 function validateEditDate(date: string, user: UserDoc): string | null {

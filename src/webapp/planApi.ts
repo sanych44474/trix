@@ -20,7 +20,8 @@ import { resolveWeightMode } from "../domain/exerciseClass";
 import { cleanAi } from "../locales/i18n";
 import { exerciseVideoKey, weekdayName } from "../render/telegramText";
 import { miniAppUser } from "./auth";
-import { readJsonBody } from "./validate";
+import { planEdit } from "./bodySchemas";
+import { readBody } from "./validate";
 import { buildVideoOpenLink } from "../domain/videoLink";
 import type { Env, ExerciseVideo, Lang, PlanDay, UserDoc } from "../types";
 import { apiFailure } from "./apiError";
@@ -244,11 +245,11 @@ export async function handlePlanApi(req: Request, url: URL, env: Env, ctx?: Exec
 
   if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
 
-  // This is a discriminated-union editor (action -> a different op). readJsonBody adds the size cap
-  // and uniform malformed-JSON handling; the edit's own validation lives in planEdits.ts.
-  const parsedPlan = await readJsonBody(req);
+  // A discriminated-union editor (action -> a different op). planEdit checks the envelope; the
+  // edit's own rules live in planEdits.ts.
+  const parsedPlan = await readBody(req, planEdit);
   if (!parsedPlan.ok) return parsedPlan.response;
-  const body = parsedPlan.body as Record<string, unknown>;
+  const body: Record<string, unknown> = parsedPlan.value;
 
   // Resolve the target plan owner (self or a trainer's client).
   let owner: UserDoc = user;
