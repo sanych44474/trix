@@ -7,10 +7,12 @@ import { OLLAMA_DEFAULT_MODEL, ollamaGenerate } from "./ollama";
 import { OPENROUTER_DEFAULT_MODEL, OPENROUTER_DEFAULT_TRANSLATE_MODEL, openrouterGenerate, openrouterVisionModels } from "./openrouter";
 import { workersaiGenerate, workersaiModels, workersaiTranscribe } from "./workersai";
 import { groqTranscribe } from "./groq";
-import { RateLimitError, type GenInput, type InlineImage } from "./errors";
+import { RateLimitError, type GenInput, type InlineImage, type TokenUsage } from "./errors";
 import { type AiTier, WORKERSAI_TIER_MODELS, estimateNeurons, tierFor } from "./models";
 import { addNeurons, addNeuronsStmt, workersaiAllowed } from "./budget";
 import { logInfo } from "../log";
+import { aiCostMicroUsd } from "../domain/aiPrices";
+import { circuitOpen, recordProviderOutcome } from "./circuit";
 
 
 // A network-level blip (dropped connection, DNS hiccup) is worth one immediate retry on the
@@ -249,7 +251,7 @@ async function run(
   const maxGeminiModels = isPlanLike ? 99 : 2;
   const attemptTimeoutMs = isPlanLike ? 10_000 : 8_000;
 
-  let lastTokens: number | undefined; // set by the provider's onUsage on a successful generation
+  let lastUsage: TokenUsage | undefined; // set by the provider's onUsage when it reports token counts
   const baseInput: GenInput = {
     ...input,
     user: schemaUser,
@@ -260,8 +262,8 @@ async function run(
     timeoutMs: attemptTimeoutMs,
     groqModel: o.groqModel,
     onPartial: o.onPartial,
-    onUsage: (t) => {
-      lastTokens = t;
+    onUsage: (u) => {
+      lastUsage = u;
     },
   };
   // The kind's tier picks the provider order and the Workers AI models (ai/models.ts). Workers
@@ -319,10 +321,30 @@ async function run(
   const telemetry: D1PreparedStatement[] = [];
   const date = utcDate();
   const deadline = Date.now() + totalDeadlineMs;
+  // Circuit breaker (ai/circuit.ts, ADR-0020): a provider that keeps timing out or answering
+  // 429/5xx is skipped for a few minutes instead of being waited on by every request. When every
+  // provider in the chain is open, none is skipped: failing without trying anything helps no one.
+  const skipOpen = chain.some((p) => !circuitOpen(p.name));
+  // Tokens and estimated cost of the attempt that just ended (domain/aiPrices.ts: null = unknown).
+  const usageFields = (p: Provider) => {
+    const u = lastUsage;
+    const inputTokens = u?.inputTokens;
+    const outputTokens = u?.outputTokens;
+    const tokens = u?.totalTokens ?? (inputTokens != null && outputTokens != null ? inputTokens + outputTokens : undefined);
+    return { tokens, inputTokens, outputTokens, costMicroUsd: aiCostMicroUsd(p.name, u?.model || p.model, inputTokens, outputTokens) };
+  };
   for (const p of chain) {
     if (Date.now() >= deadline) break; // chain spent its budget, fail fast
     const wasFallback = attempt > 0; // any provider after the first in the chain
     attempt++;
+    if (skipOpen && circuitOpen(p.name)) {
+      // Logged as a failed attempt so the fallback share and provider failure counts stay honest;
+      // reason circuit_open keeps it out of the user's rate limit and the latency average.
+      telemetry.push(aiUsageStmt(o.db, { userId: o.userId, provider: p.name, kind: o.kind, model: p.model, ok: false, date }));
+      telemetry.push(aiCallStmt(o.db, { userId: o.userId, provider: p.name, kind: o.kind, latencyMs: 0, wasFallback, ok: false, costMicroUsd: 0, reason: "circuit_open" }));
+      attemptTrail.push(`${p.name}:circuit_open`);
+      continue;
+    }
     const startMs = Date.now();
     try {
       // Gemini's model×key ladder gets 60% of the budget left when it starts, so a slow/degraded
@@ -333,23 +355,23 @@ async function run(
         ...(p.name === "gemini" ? { ...baseInput, user: input.user } : baseInput),
         deadlineMs: providerDeadline(p.name, p === chain[0], startMs, deadline),
       };
-      lastTokens = undefined;
+      lastUsage = undefined;
       const text = await withQuickRetry(() => p.fn(env, providerInput), deadline);
       if (validate) validate(text); // throws if the output is unusable → next provider
+      recordProviderOutcome(p.name, null);
+      const used = usageFields(p);
       telemetry.push(aiUsageStmt(o.db, { userId: o.userId, provider: p.name, kind: o.kind, model: p.model, ok: true, date }));
-      telemetry.push(aiCallStmt(o.db, { userId: o.userId, provider: p.name, kind: o.kind, latencyMs: Date.now() - startMs, tokens: lastTokens, wasFallback }));
+      telemetry.push(aiCallStmt(o.db, { userId: o.userId, provider: p.name, kind: o.kind, latencyMs: Date.now() - startMs, wasFallback, ok: true, ...used }));
       if (key && cacheTtl && worthCaching(o, text)) telemetry.push(aiCacheStmt(o.db, key, text, cacheTtl)); // piggybacks the batch
       await flushTelemetry(o.db, [...telemetry, ...neuronsSpent]);
-      // docs/slos.md's ai_call_completed -- input/output token split and cost estimate are NOT
-      // populated yet: providers return bare text today (see aiCallStmt's own comment), so there
-      // is no real per-call token count to split or price. `tokens` is whatever lastTokens holds
-      // (often undefined) until that provider-level change happens.
-      logInfo("ai_call_completed", { provider: p.name, kind: o.kind, ok: true, wasFallback, latencyMs: Date.now() - startMs, tokens: lastTokens ?? null });
+      // The input/output split and the cost estimate live in v2_ai_calls; the log event keeps the total.
+      logInfo("ai_call_completed", { provider: p.name, kind: o.kind, ok: true, wasFallback, latencyMs: Date.now() - startMs, tokens: used.tokens ?? null });
       if (wasFallback) logInfo("ai_fallback", { fromProvider: chain[attempt - 2]?.name ?? null, toProvider: p.name, kind: o.kind });
       return text;
     } catch (err) {
+      recordProviderOutcome(p.name, err);
       telemetry.push(aiUsageStmt(o.db, { userId: o.userId, provider: p.name, kind: o.kind, model: p.model, ok: false, date }));
-      telemetry.push(aiCallStmt(o.db, { userId: o.userId, provider: p.name, kind: o.kind, latencyMs: Date.now() - startMs, wasFallback }));
+      telemetry.push(aiCallStmt(o.db, { userId: o.userId, provider: p.name, kind: o.kind, latencyMs: Date.now() - startMs, wasFallback, ok: false, ...usageFields(p) }));
       logInfo("ai_call_completed", { provider: p.name, kind: o.kind, ok: false, wasFallback, latencyMs: Date.now() - startMs, tokens: null });
       const shortMsg = err instanceof Error ? err.message : String(err);
       attemptTrail.push(`${p.name}:${shortMsg.slice(0, 60)}`);

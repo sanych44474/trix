@@ -102,7 +102,7 @@ export async function sendOwnerSection(ctx: MyContext, section: string) {
   }
   let text: string;
   if (section === "overview") text = await orOverview(ctx.db);
-  else if (section === "ai") text = await orAI(ctx.db, ctx.env);
+  else if (section === "ai") text = await orAI(ctx.db, ctx.env, lang);
   else if (section === "trainers") text = await orTrainers(ctx.db);
   else if (section === "onboarding") text = await orOnboarding(ctx.db);
   else if (section === "errors") text = await orErrors(ctx.db);

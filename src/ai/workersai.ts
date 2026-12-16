@@ -130,6 +130,10 @@ async function workersaiCall(env: Env, input: GenInput, model: string): Promise<
     input.onNeurons?.(model, estimateNeurons(model, input.system + input.user, text || "x".repeat(1_000), input.images?.length ?? 0));
     if (!text) throw new Error(`Workers AI ${model} returned no text`);
     input.validate?.(text); // reject unusable output → next model / orchestrator falls through
+    const usage = (res as { usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } } | null)?.usage;
+    if (usage && (usage.prompt_tokens != null || usage.completion_tokens != null || usage.total_tokens != null)) {
+      input.onUsage?.({ model, inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens, totalTokens: usage.total_tokens });
+    }
     return text;
   } catch (err) {
     // Capacity / rate errors → let the orchestrator fall through.

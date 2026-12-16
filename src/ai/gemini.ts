@@ -1,6 +1,6 @@
 import type { Env } from "../types";
 import { readSse } from "./http";
-import { RateLimitError, splitKeys, type GenInput } from "./errors";
+import { RateLimitError, splitKeys, type GenInput, type TokenUsage } from "./errors";
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 
@@ -119,10 +119,15 @@ export async function geminiGenerate(env: Env, input: GenInput): Promise<string>
 
           type GeminiChunk = {
             candidates?: { content?: { parts?: { text?: string }[] } }[];
-            usageMetadata?: { totalTokenCount?: number };
+            usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; totalTokenCount?: number };
           };
           let text: string | undefined;
-          let usage: number | undefined;
+          let usage: TokenUsage | undefined;
+          // Thinking tokens are billed as output, so they join the candidates' count.
+          const toUsage = (m: GeminiChunk["usageMetadata"]): TokenUsage | undefined =>
+            m && (m.promptTokenCount != null || m.candidatesTokenCount != null || m.totalTokenCount != null)
+              ? { model, inputTokens: m.promptTokenCount, outputTokens: m.candidatesTokenCount != null ? m.candidatesTokenCount + (m.thoughtsTokenCount ?? 0) : undefined, totalTokens: m.totalTokenCount }
+              : undefined;
           if (stream && res.body) {
             // SSE: each event carries the next slice of the answer.
             let acc = "";
@@ -131,14 +136,14 @@ export async function geminiGenerate(env: Env, input: GenInput): Promise<string>
                 const chunk = JSON.parse(payload) as GeminiChunk;
                 const piece = chunk.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
                 if (piece) { acc += piece; input.onPartial!(acc); }
-                if (chunk.usageMetadata?.totalTokenCount) usage = chunk.usageMetadata.totalTokenCount;
+                usage = toUsage(chunk.usageMetadata) ?? usage;
               } catch { /* skip a malformed event */ }
             });
             text = acc.trim();
           } else {
             const data = (await res.json()) as GeminiChunk;
             text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("").trim();
-            usage = data.usageMetadata?.totalTokenCount;
+            usage = toUsage(data.usageMetadata);
           }
           if (!text) throw new Error(`Gemini ${model} returned no text`);
           input.validate?.(text); // reject degenerate output → retry/rotate

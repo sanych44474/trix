@@ -11,7 +11,8 @@ import type { Env } from "../types";
 import { appMarkup } from "../notify/appKeyboard";
 import { t } from "../locales/i18n";
 import { getOwnerChatId, getAlertState, setAlertState, pruneOldLogs, getSetting, setSetting } from "../adapters/d1/v2Admin";
-import { errorStatsSince, aiUsageSince, pruneAiCache } from "../adapters/d1/v2AiTelemetry";
+import { errorStatsSince, aiUsageSince, aiFallbackShareSince, pruneAiCache } from "../adapters/d1/v2AiTelemetry";
+import { aiFallbackLevel } from "../domain/aiHealth";
 import { pruneNotificationOutbox } from "../adapters/d1/v2Notifications";
 import { pruneIdempotencyKeys } from "../adapters/d1/v2Idempotency";
 import { computeBoards } from "../features/gamification/boards";
@@ -92,13 +93,14 @@ export async function runGlobalJobs(db: D1Database, bot: Sender, env?: Env): Pro
     rollupDailyMetrics(db, isoDateMinus(new Date().toISOString().slice(0, 10), 1)));
 }
 
-async function checkOwnerAlerts(db: D1Database, bot: Sender): Promise<void> {
+export async function checkOwnerAlerts(db: D1Database, bot: Sender): Promise<void> {
   const ownerChatId = await getOwnerChatId(db);
   if (ownerChatId === undefined) return;
   const sinceIso = new Date(Date.now() - 3_600_000).toISOString();
-  const [errs, usage] = await Promise.all([
+  const [errs, usage, fallback] = await Promise.all([
     errorStatsSince(db, sinceIso).catch(() => [] as { kind: string; errorType: string; n: number }[]),
     aiUsageSince(db, sinceIso).catch(() => [] as { provider: string; kind: string; ok: boolean }[]),
+    aiFallbackShareSince(db, sinceIso).catch(() => ({ attempts: 0, fallbacks: 0 })),
   ]);
   const state = await getAlertState(db).catch(() => ({}) as Record<string, string>);
   const now = Date.now();
@@ -125,6 +127,15 @@ async function checkOwnerAlerts(db: D1Database, bot: Sender): Promise<void> {
         state.gemini = new Date(now).toISOString();
       }
     }
+  }
+  // Fallback share of provider attempts in the last hour (docs/slos.md, AI degradation): over 25%
+  // strained, over 60% degraded. Each level is deduped for an hour on its own, so a strained hour
+  // that turns degraded still reaches the owner.
+  const level = aiFallbackLevel(fallback.attempts, fallback.fallbacks);
+  if (level !== "healthy" && fresh(`ai_fallback_${level}`)) {
+    const pct = Math.round((fallback.fallbacks / fallback.attempts) * 100);
+    alerts.push(`${level === "degraded" ? "🚨" : "⚠️"} AI ${level}: fallback ${pct}% of ${fallback.attempts} provider attempts in 1h.`);
+    state[`ai_fallback_${level}`] = new Date(now).toISOString();
   }
   if (alerts.length) {
     await setAlertState(db, state).catch(() => {});

@@ -761,6 +761,18 @@ export const en = {
   tglogin_confirmed: "✅ Sign-in confirmed. Go back to the Hack Limits app.",
   tglogin_denied: "🚫 Sign-in cancelled. Nobody was signed in to your account.",
   tglogin_expired: "This sign-in link expired or was already used. Start again in the Hack Limits app.",
+  owner_ai_cost_title: "💵 <b>AI cost (estimated)</b>",
+  owner_ai_cost_window: "• {days}d: <b>{cost}</b> · per active user {perUser} ({active} active)",
+  owner_ai_cost_unknown: "• Unknown cost: {pct}% of {calls} calls (30d). A model without a verified price counts as unknown, not free.",
+  owner_ai_cost_trainers: "🧑‍🏫 <b>Per trainer, with their clients (30d)</b>",
+  owner_ai_cost_top: "🔝 <b>Top accounts by cost (30d)</b>",
+  owner_ai_cost_prices: "<i>Prices as of {asOf} (table v{version}). Check them against each provider's pricing page.</i>",
+  owner_ai_cost_col_trainer: "Trainer",
+  owner_ai_cost_col_people: "people",
+  owner_ai_cost_col_calls: "calls",
+  owner_ai_cost_col_cost: "cost",
+  owner_ai_cost_col_unknown: "unknown",
+  owner_ai_cost_col_role: "role",
 };
 
 export type Dict = typeof en;

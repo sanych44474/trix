@@ -5,7 +5,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { buildErrorReport, buildOwnerMetrics } from "../../src/features/owner/ownerMetrics";
-import { buildOwnerReport } from "../../src/features/owner/ownerReport";
+import { buildOwnerReport, orAI } from "../../src/features/owner/ownerReport";
 import { aiCallStmt, recordError } from "../../src/adapters/d1/v2AiTelemetry";
 
 async function seedAccount(id: number, role = "solo"): Promise<void> {
@@ -40,5 +40,24 @@ describe("owner report against real D1", () => {
     expect(digest).toContain("AI errors (24h): 1");
     expect(digest).toContain("timeout 1");
     expect(digest).toContain("AI calls (24h): 2 · fallback rate 50%");
+  });
+
+  it("shows the estimated AI cost section, in the owner's language", async () => {
+    await seedAccount(911);
+    await seedAccount(912, "trainer");
+    await env.DB.batch([
+      aiCallStmt(env.DB, { userId: 911, provider: "workersai", kind: "coach", latencyMs: 100, wasFallback: false, inputTokens: 100, outputTokens: 20, costMicroUsd: 0 }),
+      aiCallStmt(env.DB, { userId: 912, provider: "groq", kind: "plan", latencyMs: 100, wasFallback: false, inputTokens: 1000, outputTokens: 500, costMicroUsd: 2_500_000 }),
+      aiCallStmt(env.DB, { userId: 912, provider: "gemini", kind: "plan", latencyMs: 100, wasFallback: true, ok: false, costMicroUsd: null }),
+      aiCallStmt(env.DB, { userId: 912, provider: "groq", kind: "coach", latencyMs: 0, wasFallback: false, ok: false, costMicroUsd: 0, reason: "circuit_open" }),
+    ]);
+    const en = await orAI(env.DB, undefined, "en");
+    expect(en).toContain("AI cost (estimated)");
+    expect(en).toContain("$2.5000");
+    expect(en).toContain("Unknown cost");
+    expect(en).toContain("Top accounts by cost");
+    expect(en).not.toContain("912"); // the top list carries no account ids
+    const uk = await orAI(env.DB, undefined, "uk");
+    expect(uk).toContain("Вартість AI");
   });
 });

@@ -4,20 +4,22 @@
 import { onboardingDraftProgress } from "../../adapters/d1/v2OnboardingDraft";
 import { dailyBudget, neuronsToday } from "../../ai/budget";
 import { knowledgeQueryUsage } from "../../knowledge/search";
-import type { Env } from "../../types";
-import { aiCallStatsSince, aiTokensByKindSince, aiUsageSince, errorStatsSince } from "../../adapters/d1/v2AiTelemetry";
+import type { Env, Lang } from "../../types";
+import { aiCallStatsSince, aiCostByAccountSince, aiTokensByKindSince, aiUsageSince, errorStatsSince } from "../../adapters/d1/v2AiTelemetry";
 import { cohortMembersSince, countAdjustmentsSince, countPlanSourcesSince, dailyActiveUsers, eventCountsByUser, eventStatsSince, listUsersBrief } from "../../adapters/d1/v2Analytics";
 import { recentAudit } from "../../adapters/d1/v2Admin";
 import { recentFeedback } from "../../adapters/d1/v2Feedback";
 import { countCompletedWorkoutsBetween } from "../../adapters/d1/v2Workouts";
 import { planStatusByUser } from "../../adapters/d1/v2Plans";
 import { countClientsOf, listTrainerUsers, pendingRequestsAll, pendingTrainerApplications } from "../../adapters/d1/v2Trainer";
-import { getUser, listChurnedUsers, listOnboardingUsers, listPlanPendingUsers, nonOnboardedByMode } from "../../adapters/d1/v2Users";
+import { countActiveSince, getUser, listChurnedUsers, listOnboardingUsers, listPlanPendingUsers, nonOnboardedByMode } from "../../adapters/d1/v2Users";
 import { weekStartStr } from "../../domain/records";
 import { computeFunnel, type FunnelAccount, type FunnelStep } from "../../domain/funnel";
 import { funnelAccounts } from "../../adapters/d1/funnel";
 import { biggestDrop, cohortRetention, RETENTION_WEEKS } from "../../domain/cohorts";
-import { escapeHtml } from "../../locales/i18n";
+import { escapeHtml, t } from "../../locales/i18n";
+import { summarizeAiCost } from "../../domain/aiCost";
+import { AI_PRICES } from "../../domain/aiPrices";
 import { splitKeys } from "../../ai/errors";
 import { obSteps } from "../onboarding/questions";
 import { interviewProgress, OwnerUserRow } from "./ownerRows";
@@ -124,8 +126,50 @@ export async function orRetention(db: D1Database): Promise<string> {
   ].filter(Boolean).join("\n");
 }
 
-// 🤖 AI: provider usage, calls by task, latency/fallback, and plan-source offload.
-export async function orAI(db: D1Database, env?: Env): Promise<string> {
+/** Micro-USD as dollars, to a hundredth of a cent. */
+const usd = (micro: number) => `$${(micro / 1_000_000).toFixed(4)}`;
+
+// 💵 Estimated AI cost (domain/aiCost.ts, prices from domain/aiPrices.ts): 7 and 30 days, per
+// active user, per trainer with their clients, the top accounts (rank and role, no ids) and the
+// share of calls whose cost is unknown. In the owner's language.
+async function aiCostLines(db: D1Database, lang: Lang): Promise<string[]> {
+  const { since7Iso, since30Iso } = ownerReportWindows();
+  const [rows7, rows30, active7, active30, trainers] = await Promise.all([
+    aiCostByAccountSince(db, since7Iso),
+    aiCostByAccountSince(db, since30Iso),
+    countActiveSince(db, since7Iso),
+    countActiveSince(db, since30Iso),
+    listTrainerUsers(db),
+  ]);
+  const s7 = summarizeAiCost(rows7, active7);
+  const s30 = summarizeAiCost(rows30, active30);
+  const windowLine = (days: number, s: typeof s7, active: number) =>
+    t(lang, "owner_ai_cost_window", { days, cost: usd(s.totalMicroUsd), perUser: s.perActiveUserMicroUsd == null ? "—" : usd(s.perActiveUserMicroUsd), active });
+  const lines = [
+    t(lang, "owner_ai_cost_title"),
+    windowLine(7, s7, active7),
+    windowLine(30, s30, active30),
+    t(lang, "owner_ai_cost_unknown", { pct: Math.round(s30.unknownShare * 100), calls: s30.calls }),
+  ];
+  const trainerName = new Map(trainers.map((tr) => [tr._id, tr.profile.name] as const));
+  if (s30.trainers.length) {
+    lines.push("", t(lang, "owner_ai_cost_trainers"), monoTable(
+      [t(lang, "owner_ai_cost_col_trainer"), t(lang, "owner_ai_cost_col_people"), t(lang, "owner_ai_cost_col_calls"), t(lang, "owner_ai_cost_col_cost"), t(lang, "owner_ai_cost_col_unknown")],
+      s30.trainers.map((g, i) => [trainerName.get(g.trainerId) || `#${i + 1}`, g.people, g.calls, usd(g.costMicroUsd), g.unknownCalls]),
+    ));
+  }
+  if (s30.top.length) {
+    lines.push("", t(lang, "owner_ai_cost_top"), monoTable(
+      ["#", t(lang, "owner_ai_cost_col_role"), t(lang, "owner_ai_cost_col_calls"), t(lang, "owner_ai_cost_col_cost"), t(lang, "owner_ai_cost_col_unknown")],
+      s30.top.map((r) => [r.rank, r.role || "—", r.calls, usd(r.costMicroUsd), r.unknownCalls]),
+    ));
+  }
+  lines.push(t(lang, "owner_ai_cost_prices", { asOf: AI_PRICES.asOf, version: AI_PRICES.version }));
+  return lines;
+}
+
+// 🤖 AI: provider usage, calls by task, latency/fallback, estimated cost, and plan-source offload.
+export async function orAI(db: D1Database, env?: Env, lang: Lang = "en"): Promise<string> {
   const { since7Iso } = ownerReportWindows();
   const [usage7, callStats, kindStats7, planSources] = await Promise.all([
     aiUsageSince(db, since7Iso),
@@ -197,6 +241,7 @@ export async function orAI(db: D1Database, env?: Env): Promise<string> {
       lines.push(`⚠️ <b>Gemini degraded</b>: ${(gem.avgLatencyMs / 1000).toFixed(0)}s avg latency — likely timeouts/retries. Fallbacks are carrying load.`);
     }
   }
+  lines.push("", ...(await aiCostLines(db, lang)));
   // Plan source (7d): confirms the bank/template actually offloaded Gemini. zero-AI = bank+template.
   if (planSources.length) {
     const rows = planSources.map((s) => [s.kind, s.source, s.c]);
