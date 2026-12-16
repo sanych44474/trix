@@ -89,6 +89,14 @@ is empty and stays a ratchet: a new violation fails.
 - SQL outside `adapters/` is not checked. The sign-in code in `webapp/providerAuth.ts`,
   `webapp/emailAuth.ts` and `webapp/appSessions.ts` still queries the `v2_auth_*` tables itself.
 
+### Addendum: SQL placement (auth moved)
+
+The sign-in SQL now lives in `adapters/d1/v2Auth.ts`; `webapp/providerAuth.ts`, `emailAuth.ts` and
+`appSessions.ts` keep only the protocol (hashing, constant-time comparison, expiry policy). The
+statements, binds and `db.batch` groupings were moved unchanged. `test/architecture.test.ts` now
+fails on `.prepare(`, `.batch(` or `DB.exec(` outside `src/adapters/`. Files that still do it are listed
+in `KNOWN_SQL` with a reason; that list may only shrink.
+
 ## Consequences
 
 - "Where does this module go" has an answer for every file, and the test gives it.

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { newDb, makeCtx } from "./harness";
 import { getOrCreateUser, getUser, updateUser } from "../src/adapters/d1/v2Users";
 import { applyTrainer, approveTrainer, createProspect, getProspect, listProspects } from "../src/adapters/d1/v2Trainer";
-import { joinByCode, joinByProspectCode } from "../src/features/trainer/trainer";
+import { joinByCode, joinByProspectCode } from "../src/bot/trainerPairing";
 import type { UserDoc } from "../src/types";
 
 async function setupApprovedTrainer(db: ReturnType<typeof newDb>, tid = 300) {

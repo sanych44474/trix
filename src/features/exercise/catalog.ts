@@ -1,15 +1,14 @@
 // Exercise catalog use cases: search (with query translation), grounding plan exercises to catalog
 // entries (matching or AI-authoring one), localized info, and localizing a plan's display names.
-import type { CatalogExercise, Lang, PlanDay, PlanDoc, PlanExercise } from "../../types";
+import type { CatalogExercise, Env, Lang, PlanDay, PlanDoc, PlanExercise, UserDoc } from "../../types";
 import { saveDraftPlan, updateActivePlanSplit } from "../../adapters/d1/v2Plans";
 import { getCatalogExercise, getExerciseTranslation, upsertExerciseTranslation, searchExercisesByName, upsertExercise } from "../../adapters/d1/v2Catalog";
 import { cleanAi } from "../../locales/i18n";
 import { aiJSON, aiText } from "../../ai";
 import * as P from "../../ai/prompts";
-import type { MyContext } from "../../adapters/telegram/context";
 
-// What the AI-backed catalog helpers read; the webapp passes a plain object, the bot its grammY context.
-type AiCtx = Pick<MyContext, "db" | "env" | "user">;
+// What the AI-backed catalog helpers read; the webapp passes a plain object, the bot its grammY context (structurally the same fields).
+type AiCtx = { db: D1Database; env: Env; user: UserDoc };
 import { extractExerciseQuery, stripEquipmentWords, muscleGroupToEnum } from "../../domain/exerciseDefaults";
 
 // Instructions + safety for an exercise in the user's language. English is served straight

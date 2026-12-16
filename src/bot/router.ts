@@ -23,7 +23,7 @@ import { setAppUrl } from "../notify/appLinks";
 import { defaultLang, normalizeEvent } from "./commonCmds";
 import { cmdStart } from "./start";
 import { cmdAskInactive, cmdCleanup } from "./cleanup";
-import { onError } from "../features/aiDefer";
+import { onError } from "./aiDefer";
 import { launcherGate } from "./launcher";
 import { CB_EXACT, CB_PREFIX } from "./callbackRoutes";
 import { routeUserText } from "./textRoutes";

@@ -9,7 +9,7 @@ import { YouTubeQuotaError, parseYouTubeId, searchExerciseVideo } from "../adapt
 import { normalizeVideoKey } from "../domain/videoKey";
 import { type MyContext, planOwnerId, reply, setMode } from "../adapters/telegram/context";
 import { menuBtn } from "../adapters/telegram/keyboards";
-import { isOwner } from "../features/owner/ownerAccess";
+import { isOwner } from "./ownerAccess";
 
 // Owner: force re-fetch the technique video for every catalog exercise. Locked manual overrides
 // are skipped (no quota spent on them). Stops gracefully when the daily YouTube quota is hit and

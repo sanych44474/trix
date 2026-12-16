@@ -4,7 +4,6 @@ import { planNutrition } from "../../domain/mealplan";
 import { autoBalanceSplit } from "../../domain/planAutoBalance";
 import type { CatalogExercise, Env, Lang, PlanDay, PlanExercise, PlanDoc, UserDoc, Weekday } from "../../types";
 import type { AiPlanResponse as AiPlan } from "../../domain/plan-schema";
-import type { MyContext } from "../../adapters/telegram/context";
 import { logInfo } from "../../log";
 import { countExercises, getCatalogExercise, getExerciseTranslation, listCandidatesByMuscles } from "../../adapters/d1/v2Catalog";
 import { finishGeneratedSplit } from "../../domain/planAdapt";
@@ -127,16 +126,6 @@ async function translatePlanMeta(
   } catch {
     return { methodology, nutritionNotes };
   }
-}
-
-export async function buildPlanDoc(
-  ctx: MyContext,
-  lang: Lang,
-  profile: UserDoc["profile"],
-  forUserId: number,
-  opts: { prs?: string; authoredBy?: number; trainerStyle?: string } = {},
-): Promise<PlanDoc> {
-  return buildPlanDocRaw(ctx.env, ctx.db, lang, profile, forUserId, opts);
 }
 
 // Transform a validated AI plan's split into clean PlanDays: sanitize every text field, clamp

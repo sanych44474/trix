@@ -7,11 +7,10 @@ import { recordAdjustment } from "../../adapters/d1/v2PlanHistory";
 import { localParts } from "../../domain/localTime";
 import { weeksSincePlan } from "../../domain/deload";
 import { cleanAi, cleanAiText } from "../../locales/i18n";
-import type { MyContext } from "../../adapters/telegram/context";
-import type { PlanDoc } from "../../types";
+import type { Env, PlanDoc, UserDoc } from "../../types";
 import { coachContext } from "../coach/coachContext";
 
-type AdaptiveCtx = Pick<MyContext, "db" | "env" | "user">;
+type AdaptiveCtx = { db: D1Database; env: Env; user: UserDoc };
 
 /** Asks the coach for micro-adjustments to `plan` (edited in place) and saves the plan when any changed. */
 export async function applyAdaptiveCheckin(ctx: AdaptiveCtx, plan: PlanDoc, text: string): Promise<{ reply: string; applied: string[] }> {

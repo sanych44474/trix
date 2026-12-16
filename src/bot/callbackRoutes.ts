@@ -11,7 +11,7 @@ import { type MyContext, reply, setMode } from "../adapters/telegram/context";
 import { t } from "../locales/i18n";
 import { cmdAskInactive, onCleanupAll, onCleanupDelete, onInactiveReply } from "./cleanup";
 import { startVideoSet } from "./ownerVideos";
-import { onTrainerApprove, onTrainerReject } from "../features/trainer/trainer";
+import { onTrainerApprove, onTrainerReject } from "./trainerPairing";
 import { onFeedbackReplyButton } from "./feedbackReply";
 import { toggleShare } from "./shareConsent";
 import { answerTelegramLogin } from "./telegramLogin";

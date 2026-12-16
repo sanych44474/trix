@@ -1,7 +1,10 @@
 import { withinLimit } from "../adapters/rateLimit/limits";
 import { getUser } from "../adapters/d1/v2Users";
-import type { DB } from "../adapters/d1/shared";
-import { newAppAccount } from "../adapters/d1/v2AppAccount";
+import {
+  accountIdForEmail, accountIdForGoogleSubject, attachGoogleIdentity, claimGoogleChallenge, claimTelegramChallenge,
+  createGoogleAccount, deleteExpiredGoogleChallenges, deleteExpiredTelegramChallenges, findOpenGoogleChallenge,
+  findOpenTelegramChallenge, firstEmailOfAccount, insertGoogleChallenge, insertTelegramChallenge, telegramChallengeVerifiedAccount,
+} from "../adapters/d1/v2Auth";
 import { randomDigits, safeEqual, toHex } from "../domain/secrets";
 import type { Env, Lang } from "../types";
 import { createSession, sessionDelivery } from "./appSessions";
@@ -109,57 +112,6 @@ async function verifyGoogleToken(token: string, clientId: string): Promise<Googl
   return claims;
 }
 
-async function createGoogleAccount(db: DB, subject: string, email: string | null, now: string, accountLang: Lang): Promise<number> {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const { accountId, statements } = newAppAccount(db, accountLang, now);
-    statements.push(db.prepare("INSERT INTO v2_auth_identities (provider, subject, accountId, email, createdAt) VALUES ('google', ?, ?, ?, ?)").bind(subject, accountId, email, now));
-    if (email) statements.push(db.prepare("INSERT INTO v2_auth_emails (email, accountId, createdAt) VALUES (?, ?, ?)").bind(email, accountId, now));
-    try {
-      await db.batch(statements);
-      return accountId;
-    } catch (err) {
-      const existingIdentity = await db.prepare("SELECT accountId FROM v2_auth_identities WHERE provider = 'google' AND subject = ?").bind(subject).first<{ accountId: number }>().catch(() => null);
-      if (existingIdentity) return existingIdentity.accountId;
-      const existingEmail = email ? await db.prepare("SELECT accountId FROM v2_auth_emails WHERE email = ? COLLATE NOCASE").bind(email).first<{ accountId: number }>().catch(() => null) : null;
-      if (existingEmail) return existingEmail.accountId;
-      if (attempt === 4) throw err;
-    }
-  }
-  throw new Error("Google account creation failed");
-}
-
-async function attachGoogleIdentity(db: DB, subject: string, email: string | null, accountId: number, now: string): Promise<boolean> {
-  const existing = await db.prepare("SELECT accountId FROM v2_auth_identities WHERE provider = 'google' AND subject = ?").bind(subject).first<{ accountId: number }>();
-  if (existing && existing.accountId !== accountId) return false;
-  let emailIsMapped = false;
-  if (email) {
-    const mappedEmail = await db.prepare("SELECT accountId FROM v2_auth_emails WHERE email = ? COLLATE NOCASE").bind(email).first<{ accountId: number }>();
-    if (mappedEmail && mappedEmail.accountId !== accountId) return false;
-    emailIsMapped = !!mappedEmail;
-  }
-  const statements = existing ? [] : [db.prepare("INSERT INTO v2_auth_identities (provider, subject, accountId, email, createdAt) VALUES ('google', ?, ?, ?, ?)").bind(subject, accountId, email, now)];
-  if (email && !emailIsMapped) statements.push(db.prepare("INSERT INTO v2_auth_emails (email, accountId, createdAt) VALUES (?, ?, ?)").bind(email, accountId, now));
-  if (!statements.length) return true;
-  try {
-    await db.batch(statements);
-  } catch {
-    const raced = await db.prepare("SELECT accountId FROM v2_auth_identities WHERE provider = 'google' AND subject = ?").bind(subject).first<{ accountId: number }>();
-    const mappedEmail = email ? await db.prepare("SELECT accountId FROM v2_auth_emails WHERE email = ? COLLATE NOCASE").bind(email).first<{ accountId: number }>() : null;
-    if (raced?.accountId === accountId && (!mappedEmail || mappedEmail.accountId === accountId)) return true;
-    if (!raced && mappedEmail?.accountId === accountId) {
-      try {
-        await db.prepare("INSERT INTO v2_auth_identities (provider, subject, accountId, email, createdAt) VALUES ('google', ?, ?, ?, ?)").bind(subject, accountId, email, now).run();
-        return true;
-      } catch {
-        const retry = await db.prepare("SELECT accountId FROM v2_auth_identities WHERE provider = 'google' AND subject = ?").bind(subject).first<{ accountId: number }>();
-        return retry?.accountId === accountId;
-      }
-    }
-    return false;
-  }
-  return true;
-}
-
 async function providersRoute(env: Env): Promise<Response> {
   const username = env.BOT_USERNAME?.replace(/^@/, "");
   // Same condition emailAuth.ts checks before it sends a code: the app hides email sign-in otherwise.
@@ -181,9 +133,8 @@ async function googleNonceRoute(req: Request, url: URL, env: Env): Promise<Respo
   const now = new Date();
   const nowIso = now.toISOString();
   const expiresAt = new Date(now.getTime() + CHALLENGE_TTL_MS).toISOString();
-  await env.DB.prepare("DELETE FROM v2_auth_google_challenges WHERE expiresAt <= ?").bind(nowIso).run();
-  await env.DB.prepare("INSERT INTO v2_auth_google_challenges (id, nonceHash, linkAccountId, createdAt, expiresAt) VALUES (?, ?, ?, ?, ?)")
-    .bind(id, await sha256Hex(nonce), identity?.user._id ?? null, nowIso, expiresAt).run();
+  await deleteExpiredGoogleChallenges(env.DB, nowIso);
+  await insertGoogleChallenge(env.DB, { id, nonceHash: await sha256Hex(nonce), linkAccountId: identity?.user._id ?? null, createdAt: nowIso, expiresAt });
   return json({ challengeId: id, nonce, clientId: env.GOOGLE_CLIENT_ID, expiresInSeconds: CHALLENGE_TTL_MS / 1000 });
 }
 
@@ -198,32 +149,28 @@ async function googleVerifyRoute(req: Request, url: URL, env: Env): Promise<Resp
   if (!(await withinLimit(env, "auth", `google-verify:${ip}`))) return failure("rate_limited", "Too many attempts. Try again later.", 429);
 
   const now = new Date().toISOString();
-  const challenge = await env.DB.prepare("SELECT id, nonceHash, linkAccountId FROM v2_auth_google_challenges WHERE id = ? AND expiresAt > ? AND consumedAt IS NULL")
-    .bind(challengeId, now).first<{ id: string; nonceHash: string; linkAccountId: number | null }>();
+  const challenge = await findOpenGoogleChallenge(env.DB, challengeId, now);
   if (!challenge) return failure("invalid_google_challenge", "This sign-in request expired. Try again.", 401);
   const claims = await verifyGoogleToken(token, env.GOOGLE_CLIENT_ID);
   if (!claims || !safeEqual(challenge.nonceHash, await sha256Hex(String(claims.nonce)))) {
     return failure("invalid_google_token", "Google could not verify this sign-in. Try again.", 401);
   }
 
-  const consumed = await env.DB.prepare("UPDATE v2_auth_google_challenges SET consumedAt = ? WHERE id = ? AND consumedAt IS NULL AND expiresAt > ? RETURNING id")
-    .bind(now, challengeId, now).first<{ id: string }>();
-  if (!consumed) return failure("invalid_google_challenge", "This sign-in request was already used. Try again.", 401);
+  if (!(await claimGoogleChallenge(env.DB, challengeId, now))) return failure("invalid_google_challenge", "This sign-in request was already used. Try again.", 401);
 
   const subject = claims.sub as string;
   const email = claims.email_verified === true ? normalizeEmail(claims.email) : null;
-  const identity = await env.DB.prepare("SELECT accountId FROM v2_auth_identities WHERE provider = 'google' AND subject = ?")
-    .bind(subject).first<{ accountId: number }>();
+  const identity = await accountIdForGoogleSubject(env.DB, subject);
   let accountId: number;
-  if (identity) {
-    if (challenge.linkAccountId !== null && challenge.linkAccountId !== identity.accountId) return failure("identity_in_use", "This Google account is already connected to another TRIX account.", 409);
-    accountId = identity.accountId;
+  if (identity !== null) {
+    if (challenge.linkAccountId !== null && challenge.linkAccountId !== identity) return failure("identity_in_use", "This Google account is already connected to another TRIX account.", 409);
+    accountId = identity;
   } else if (challenge.linkAccountId !== null) {
     accountId = challenge.linkAccountId;
     if (!(await attachGoogleIdentity(env.DB, subject, email, accountId, now))) return failure("identity_in_use", "This Google account or email is already connected elsewhere.", 409);
   } else {
-    const emailMapping = email ? await env.DB.prepare("SELECT accountId FROM v2_auth_emails WHERE email = ? COLLATE NOCASE").bind(email).first<{ accountId: number }>() : null;
-    accountId = emailMapping?.accountId ?? await createGoogleAccount(env.DB, subject, email, now, lang(payload?.lang));
+    const emailMapping = email ? await accountIdForEmail(env.DB, email) : null;
+    accountId = emailMapping ?? await createGoogleAccount(env.DB, subject, email, now, lang(payload?.lang));
     if (!(await attachGoogleIdentity(env.DB, subject, email, accountId, now))) return failure("identity_in_use", "This Google account is already connected elsewhere.", 409);
   }
 
@@ -248,9 +195,8 @@ async function telegramStartRoute(req: Request, url: URL, env: Env): Promise<Res
   const matchCode = randomDigits(4);
   const nowIso = now.toISOString();
   const expiresAt = new Date(now.getTime() + CHALLENGE_TTL_MS).toISOString();
-  await env.DB.prepare("DELETE FROM v2_auth_telegram_challenges WHERE expiresAt <= ?").bind(nowIso).run();
-  await env.DB.prepare("INSERT INTO v2_auth_telegram_challenges (id, completionHash, matchCode, createdAt, expiresAt) VALUES (?, ?, ?, ?, ?)")
-    .bind(id, await sha256Hex(completionToken), matchCode, nowIso, expiresAt).run();
+  await deleteExpiredTelegramChallenges(env.DB, nowIso);
+  await insertTelegramChallenge(env.DB, { id, completionHash: await sha256Hex(completionToken), matchCode, createdAt: nowIso, expiresAt });
   return json({ challengeId: id, completionToken, matchCode, telegramUrl: `https://t.me/${username}?start=login_${id}`, expiresInSeconds: CHALLENGE_TTL_MS / 1000 });
 }
 
@@ -258,8 +204,7 @@ async function telegramStatusRoute(url: URL, env: Env): Promise<Response> {
   const id = url.searchParams.get("challengeId") ?? "";
   if (!/^[0-9a-f]{32}$/.test(id)) return failure("invalid_challenge", "The login request is invalid", 400);
   const now = new Date().toISOString();
-  const challenge = await env.DB.prepare("SELECT verifiedAccountId FROM v2_auth_telegram_challenges WHERE id = ? AND expiresAt > ? AND consumedAt IS NULL")
-    .bind(id, now).first<{ verifiedAccountId: number | null }>();
+  const challenge = await telegramChallengeVerifiedAccount(env.DB, id, now);
   return json({ verified: challenge?.verifiedAccountId !== null && challenge?.verifiedAccountId !== undefined, expired: !challenge });
 }
 
@@ -272,21 +217,18 @@ async function telegramCompleteRoute(req: Request, url: URL, env: Env): Promise<
   const ip = req.headers.get("cf-connecting-ip") ?? "unknown";
   if (!(await withinLimit(env, "auth", `telegram-complete:${ip}`))) return failure("rate_limited", "Too many attempts. Try again later.", 429);
   const now = new Date().toISOString();
-  const challenge = await env.DB.prepare("SELECT verifiedAccountId, completionHash FROM v2_auth_telegram_challenges WHERE id = ? AND expiresAt > ? AND consumedAt IS NULL")
-    .bind(id, now).first<{ verifiedAccountId: number | null; completionHash: string }>();
+  const challenge = await findOpenTelegramChallenge(env.DB, id, now);
   if (!challenge || !safeEqual(challenge.completionHash, await sha256Hex(completionToken))) {
     return failure("invalid_challenge", "This login request is invalid or expired. Start again.", 401);
   }
   if (!challenge?.verifiedAccountId) return failure("telegram_not_confirmed", "Confirm the login in Telegram, then try again.", 409);
   const account = await getUser(env.DB, challenge.verifiedAccountId);
   if (!account || account.blocked) return failure("account_unavailable", "This account is unavailable", 403);
-  const consumed = await env.DB.prepare("UPDATE v2_auth_telegram_challenges SET consumedAt = ? WHERE id = ? AND completionHash = ? AND consumedAt IS NULL AND expiresAt > ? AND verifiedAccountId = ? RETURNING verifiedAccountId")
-    .bind(now, id, challenge.completionHash, now, challenge.verifiedAccountId).first<{ verifiedAccountId: number }>();
-  if (!consumed) return failure("invalid_challenge", "This login request was already used. Start again.", 401);
-  const delivery = sessionDelivery(req, await createSession(env.DB, consumed.verifiedAccountId, "telegram"));
-  const email = await env.DB.prepare("SELECT email FROM v2_auth_emails WHERE accountId = ? ORDER BY createdAt LIMIT 1")
-    .bind(consumed.verifiedAccountId).first<{ email: string }>();
-  return json({ authenticated: true, accountId: consumed.verifiedAccountId, method: "telegram", email: email?.email ?? null, ...delivery.body }, 200, delivery.headers);
+  const consumed = await claimTelegramChallenge(env.DB, id, challenge.completionHash, now, challenge.verifiedAccountId);
+  if (consumed === null) return failure("invalid_challenge", "This login request was already used. Start again.", 401);
+  const delivery = sessionDelivery(req, await createSession(env.DB, consumed, "telegram"));
+  const email = await firstEmailOfAccount(env.DB, consumed);
+  return json({ authenticated: true, accountId: consumed, method: "telegram", email, ...delivery.body }, 200, delivery.headers);
 }
 
 
