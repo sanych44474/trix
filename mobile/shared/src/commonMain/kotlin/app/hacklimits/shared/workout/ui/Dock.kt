@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,7 +21,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.hacklimits.shared.resources.Res
 import app.hacklimits.shared.resources.wk_dock_draft_local
@@ -28,7 +33,9 @@ import app.hacklimits.shared.resources.wk_dock_draft_offline
 import app.hacklimits.shared.resources.wk_dock_draft_synced
 import app.hacklimits.shared.resources.wk_dock_not_started
 import app.hacklimits.shared.resources.wk_dock_saved_at
-import app.hacklimits.shared.resources.wk_dock_saved_offline
+import app.hacklimits.shared.resources.wk_save_retry_btn
+import app.hacklimits.shared.resources.wk_save_state_attention
+import app.hacklimits.shared.resources.wk_save_state_queued
 import app.hacklimits.shared.resources.wk_finish_workout_btn
 import app.hacklimits.shared.resources.wk_saved_btn
 import app.hacklimits.shared.resources.wk_saving_ellipsis
@@ -42,6 +49,7 @@ import app.hacklimits.shared.workout.LoggerUi
 import app.hacklimits.shared.workout.LoggerViewModel
 import app.hacklimits.shared.workout.RestUi
 import app.hacklimits.shared.workout.SyncState
+import app.hacklimits.shared.workout.logic.SaveStatus
 import app.hacklimits.shared.workout.logic.REST_ADJUST_SEC
 import app.hacklimits.shared.workout.logic.fmtDuration
 import app.hacklimits.shared.workout.logic.fmtRest
@@ -118,10 +126,12 @@ fun SaveDock(vm: LoggerViewModel, s: LoggerUi, restBar: @Composable () -> Unit) 
     }
     val filled = s.exercises.count(::isExerciseFilled)
     val elapsed = sessionElapsedSec(clock, if (running) now else Clock.System.now().toEpochMilliseconds())
+    val indicator = s.saveIndicator()
     val status = when {
-        s.saving -> stringResource(Res.string.wk_saving_ellipsis)
-        action == DockAction.Saved && s.queued -> stringResource(Res.string.wk_dock_saved_offline)
-        action == DockAction.Saved && s.savedAtMs != null -> stringResource(Res.string.wk_dock_saved_at, clockTime(s.savedAtMs))
+        indicator == SaveStatus.SAVING -> stringResource(Res.string.wk_saving_ellipsis)
+        indicator == SaveStatus.ATTENTION -> stringResource(Res.string.wk_save_state_attention)
+        indicator == SaveStatus.QUEUED -> stringResource(Res.string.wk_save_state_queued)
+        indicator == SaveStatus.SAVED && s.savedAtMs != null -> stringResource(Res.string.wk_dock_saved_at, clockTime(s.savedAtMs))
         s.drafted -> when (s.sync) {
             SyncState.SYNCED -> stringResource(Res.string.wk_dock_draft_synced)
             SyncState.OFFLINE -> stringResource(Res.string.wk_dock_draft_offline)
@@ -149,8 +159,29 @@ fun SaveDock(vm: LoggerViewModel, s: LoggerUi, restBar: @Composable () -> Unit) 
             ) {
                 Column(Modifier.weight(1f)) {
                     if (elapsed > 0) Text("⏱ ${fmtDuration(elapsed)}", fontWeight = FontWeight.Bold)
-                    if (status.isNotEmpty()) {
-                        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    // Only the save state is a live region: the ticking clock must not be read out every second.
+                    Row(
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (status.isNotEmpty()) {
+                            Text(
+                                status,
+                                Modifier.weight(1f, fill = false),
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                color = when (indicator) {
+                                    SaveStatus.ATTENTION -> MaterialTheme.colorScheme.error
+                                    SaveStatus.QUEUED -> MaterialTheme.colorScheme.tertiary
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                fontWeight = if (indicator == SaveStatus.ATTENTION) FontWeight.Bold else null,
+                            )
+                        }
+                        if (indicator == SaveStatus.ATTENTION) {
+                            TextButton(onClick = { vm.retrySave() }) { Text(stringResource(Res.string.wk_save_retry_btn), maxLines = 1) }
+                        }
                     }
                 }
                 Button(onClick = { vm.pressSave() }, enabled = !disabled) { Text(label) }

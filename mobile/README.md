@@ -92,6 +92,23 @@ is the permanent download link. For Play, upload the `.aab` from
 `androidApp/build/outputs/bundle/playRelease/`; Play App Signing holds the app signing key, this is
 only the upload key.
 
+### Minimum supported version and update prompts
+
+The Worker tells every build how old is too old, so a breaking API change never needs a hotfix
+release. `GET /api/v2/app/config` returns `data.android` (source: `src/webapp/appConfig.ts`, shape:
+`getAppConfig` in `packages/contracts/openapi.yaml`, client: `shared/.../update/AppUpdates.kt`).
+
+<table>
+  <tr><th>Field</th><th>Set by</th><th>What the app does</th></tr>
+  <tr><td><code>minVersionCode</code></td><td>Worker var <code>ANDROID_MIN_VERSION_CODE</code> (default 1 = no minimum)</td><td>A build below it is blocked on every screen, sign-in included, until it updates (Required gate).</td></tr>
+  <tr><td><code>latestVersionCode</code></td><td>Worker var <code>ANDROID_LATEST_VERSION_CODE</code>, or the published APK manifest if higher</td><td>A build below it, but at or above the minimum, is offered an update and keeps working (direct flavor: background download; play flavor: Play In-App Updates).</td></tr>
+</table>
+
+To retire old builds: publish the new APK, then raise `ANDROID_MIN_VERSION_CODE` in `wrangler.toml`
+and deploy the Worker. The config is cached for 5 minutes (`cache-control: public, max-age=300`).
+Raise the minimum only after the new build is reachable, or testers are locked out of a build they
+cannot replace.
+
 ## Google Play launch checklist
 
 <table>

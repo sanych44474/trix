@@ -25,7 +25,8 @@ import { latestRelease, releaseBody } from "../releaseNotes";
 import { parseReleaseNote } from "../domain/releaseDelivery";
 import { miniAppUser } from "./auth";
 import { logInfo } from "../log";
-import { MULTIPART_OVERHEAD_BYTES, num, object, oneOf, optional, readJsonBody, readMultipartBody, str, validateBody } from "./validate";
+import { codeBody, inviteCreate, supportInvoiceBody, trainerPick, trainerProfile, trainerRequestChoice } from "./bodySchemas";
+import { MULTIPART_OVERHEAD_BYTES, readBody, readJsonBody, readMultipartBody, validateBody } from "./validate";
 import type { Env } from "../types";
 import { STORY_MAX_BYTES, putStoryImage } from "../adapters/r2/storyMedia";
 import { isSupportAmount } from "../adapters/d1/v2Support";
@@ -156,9 +157,9 @@ export async function handleExtrasApi(req: Request, url: URL, env: Env): Promise
   // ---- Voluntary support in Telegram Stars: an invoice link the app opens with openInvoice ----
   if (path === "/api/support/invoice") {
     if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
-    const parsed = await readJsonBody(req);
+    const parsed = await readBody(req, supportInvoiceBody);
     if (!parsed.ok) return parsed.response;
-    const stars = Number((parsed.body as { stars?: unknown } | null)?.stars);
+    const stars = parsed.value.stars;
     if (!isSupportAmount(stars)) return bad();
     const link = await telegramTry<string>(env, "createInvoiceLink", supportInvoice(lang, stars));
     if (!link) return typedFailure(503, "dependency_unavailable", "unavailable");
@@ -207,7 +208,7 @@ export async function handleExtrasApi(req: Request, url: URL, env: Env): Promise
     if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
     const parsed = await readJsonBody(req);
     if (!parsed.ok) return parsed.response;
-    const v = validateBody(parsed.body, object({ id: num({ int: true, min: 1 }), action: oneOf(["accept", "decline"] as const) }));
+    const v = validateBody(parsed.body, trainerRequestChoice);
     if (!v.ok) return v.response;
     const r = await getRequest(env.DB, v.value.id);
     if (!r || r.trainerId !== user._id || r.status !== "pending") return notFound();
@@ -282,7 +283,7 @@ export async function handleExtrasApi(req: Request, url: URL, env: Env): Promise
     if (user.role !== "solo") return bad();
     const parsed = await readJsonBody(req);
     if (!parsed.ok) return parsed.response;
-    const v = validateBody(parsed.body, object({ trainerId: num({ int: true, min: 1 }), note: optional(str({ max: 300 })) }));
+    const v = validateBody(parsed.body, trainerPick);
     if (!v.ok) return v.response;
     const trainer = await getUser(env.DB, v.value.trainerId).catch(() => null);
     const trDoc = trainer ? await getTrainer(env.DB, trainer._id).catch(() => null) : null;
@@ -308,7 +309,7 @@ export async function handleExtrasApi(req: Request, url: URL, env: Env): Promise
     if (user.role === "client") return bad(); // the trainer owns a client's plan
     const parsed = await readJsonBody(req);
     if (!parsed.ok) return parsed.response;
-    const v = validateBody(parsed.body, object({ code: str({ max: 60 }) }));
+    const v = validateBody(parsed.body, codeBody);
     if (!v.ok) return v.response;
     const sp = await getSharedProgram(env.DB, v.value.code);
     if (!sp) return notFound();
@@ -352,7 +353,7 @@ export async function handleExtrasApi(req: Request, url: URL, env: Env): Promise
     if (tr.status !== "approved") return typedFailure(409, "conflict", "not approved");
     const parsedInvite = await readJsonBody(req);
     if (!parsedInvite.ok) return parsedInvite.response;
-    const v = validateBody(parsedInvite.body, object({ name: str({ max: 60 }) }));
+    const v = validateBody(parsedInvite.body, inviteCreate);
     if (!v.ok) return v.response;
     const name = v.value.name.trim();
     if (name.length < 2) return bad();
@@ -377,12 +378,10 @@ export async function handleExtrasApi(req: Request, url: URL, env: Env): Promise
       );
     }
     if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
-    const parsedProfile = await readJsonBody(req);
+    const parsedProfile = await readBody(req, trainerProfile);
     if (!parsedProfile.ok) return parsedProfile.response;
-    const body = parsedProfile.body as Record<string, unknown>;
-    // A partial-update patch (only supplied fields change) doesn't fit the all-fields-required
-    // shape validateBody/object() expects, so this stays a hand-rolled per-field trim -- the
-    // size-capped read above is what was actually missing here.
+    // A partial patch: a field of the wrong type is dropped (trainerProfile), the rest are trimmed here.
+    const body = parsedProfile.value;
     const truncStr = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : undefined);
     const patch = {
       name: truncStr(body.name, 60), bio: truncStr(body.bio, 600), specialization: truncStr(body.specialization, 120),

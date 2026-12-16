@@ -9,6 +9,8 @@ import { TodayView } from "./Today";
 import { Icon, type IconName } from "./icons";
 import { track } from "./logic/track";
 import { noPlanAction } from "./logic/noPlan";
+import { shouldShowPolicyGate } from "./logic/policyGate";
+import { PolicyGate } from "./PolicyGate";
 import type { Space } from "./logic/workspace";
 import { moreLinksFor, navigationFor, tabFor, viewFromSearch, type View } from "./logic/navigation";
 import { DASHBOARD_CACHE_KEY, useDashboard } from "./useDashboard";
@@ -109,7 +111,7 @@ export function App() {
   const setLang = (next: Lang) => { if (hasLang(next)) setLangState(next); else void loadLang(next).then(() => setLangState(next)).catch(() => setLangState(next)); };
   const [view, setView] = useState<View>(() => viewFromSearch(window.location.search));
   const [planClientId, setPlanClientId] = useState<number | null>(null);
-  const { dashboard, error, loading, onboardingPending, setOnboardingPending, load: loadDashboard } = useDashboard(setLang);
+  const { dashboard, error, loading, onboardingPending, setOnboardingPending, load: loadDashboard, fresh, acceptPolicy } = useDashboard(setLang);
   // The coach's injury card opens the workspace's injury panel (social space); the hint is cleared once the user leaves it.
   const [workspaceSpace, setWorkspaceSpace] = useState<Space | undefined>(undefined);
   useEffect(() => { if (view !== "role") setWorkspaceSpace(undefined); }, [view]);
@@ -126,9 +128,13 @@ export function App() {
   useEffect(() => { const id = setTimeout(() => { void loadTrainView().catch(() => {}); }, 1200); return () => clearTimeout(id); }, []);
   useTelegramChrome(view, setView);
   const navigation = useMemo(() => navigationFor(dashboard?.viewer.role), [dashboard?.viewer.role]);
+  // A policy version this session let through after a failed accept (asked again on the next launch).
+  const [deferredPolicy, setDeferredPolicy] = useState<string | null>(null);
   if (loading && !dashboard) return <main className="app-shell"><Loading /></main>;
   if (error && !dashboard) return <main className="app-shell"><ErrorState lang={lang} error={error} retry={loadDashboard} /></main>;
   if (!dashboard) return null;
+  const policy = dashboard.viewer.policy;
+  if (policy && shouldShowPolicyGate(policy, { fresh, deferred: deferredPolicy })) return <PolicyGate lang={lang} policy={policy} onAccepted={acceptPolicy} onReload={loadDashboard} onDefer={() => setDeferredPolicy(policy.version)} />;
   const needsOnboarding = !dashboard.viewer.onboarded && dashboard.viewer.role !== "trainer";
   // A trainer is not sent through the questionnaire on launch (their workspace stays reachable), but
   // can open it from the no-plan card to get their own plan.

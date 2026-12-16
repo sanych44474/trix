@@ -14,7 +14,8 @@ import {
   isSetFilled, prefillFromLast, repeatAsSuggestions, summaryLoad, type LoggerDraft, type LoggerExercise, type LoggerSet, type LoggerWorkout, type StartSource,
   targetUse,
 } from "./logic/logger";
-import { cachedToday, cacheToday, dequeueDate, enqueueSave, isNetworkError, OFFLINE_SAVES_KEY } from "./logic/offlineSaves";
+import { cachedToday, cacheToday, dequeueDate, enqueueSave, isNetworkError, OFFLINE_SAVES_KEY, readQueue } from "./logic/offlineSaves";
+import { isQueuedFor, saveStatus } from "./logic/saveStatus";
 import { registerLearnedMuscles } from "./logic/exerciseMuscles";
 
 type CustomExercise = { name: string; videoUrl?: string; videoTitle?: string; muscles?: { primary: string[]; secondary: string[] } };
@@ -99,7 +100,10 @@ export function TrainView({ lang, sex, initialSegment = "today", startInFocus = 
   const [saved, setSaved] = useState(false); // what is shown is exactly what the server has
   const [drafted, setDrafted] = useState(false); // there is unsaved work
   const [savedAt, setSavedAt] = useState<number | undefined>(undefined);
-  const [queued, setQueued] = useState(false); // saved on the phone, waiting for the network
+  // The day whose save is on the phone, waiting for the network (the offline queue holds it).
+  const [queuedDate, setQueuedDate] = useState<string | null>(null);
+  // The server refused this save (online, or when the offline queue sent it): "Needs attention".
+  const [saveFailed, setSaveFailed] = useState(false);
   const [editedAt, setEditedAt] = useState(0);
   const [restoredFrom, setRestoredFrom] = useState<StartSource | null>(null);
   const [sync, setSync] = useState<SyncState>("idle");
@@ -198,6 +202,8 @@ export function TrainView({ lang, sex, initialSegment = "today", startInFocus = 
       setLogDate(start.logDate); setCopiedFrom(start.copiedFrom);
       setSaved(start.saved); setDrafted(start.drafted);
       setSavedAt(start.savedAt); setEditedAt(start.editedAt);
+      const day = start.logDate ?? raw.date;
+      try { setQueuedDate(start.saved && isQueuedFor(readQueue(localStorage), day) ? day : null); } catch { setQueuedDate(null); }
       setRestoredFrom(start.source);
       setSync(start.source === "server-draft" ? "synced" : "idle");
       session.restore(start.clock);
@@ -206,6 +212,17 @@ export function TrainView({ lang, sex, initialSegment = "today", startInFocus = 
   };
   const load = () => fetchToday(false);
   useEffect(load, []);
+  // The offline queue (OfflineSync) sent or dropped this day's save: Saved, or Needs attention.
+  useEffect(() => {
+    if (!queuedDate) return;
+    const onFlushed = (e: Event) => {
+      const { sentDates, droppedDates } = (e as CustomEvent<{ sentDates: string[]; droppedDates: string[] }>).detail;
+      if (droppedDates.includes(queuedDate)) { setQueuedDate(null); setSaveFailed(true); }
+      else if (sentDates.includes(queuedDate)) setQueuedDate(null);
+    };
+    window.addEventListener("trix:offline-flushed", onFlushed);
+    return () => window.removeEventListener("trix:offline-flushed", onFlushed);
+  }, [queuedDate]);
   // Back from the background with nothing typed in this session: today's workout again, so a plan
   // the trainer changed meanwhile shows up. Work in progress is never replaced.
   useResume(() => { if (!drafted && !saved && !focus && subview === "today") fetchToday(true); });
@@ -213,7 +230,7 @@ export function TrainView({ lang, sex, initialSegment = "today", startInFocus = 
   /** Every edit goes through here: it marks the work unsaved and hides a stale summary. */
   const mutate = (change: (exercises: LoggerExercise[]) => LoggerExercise[]) => {
     setWorkout((current) => current ? { ...current, exercises: change(current.exercises) } : current);
-    setEditedAt(Date.now()); setSaved(false); setDrafted(true); setSummary(null); setQueued(false);
+    setEditedAt(Date.now()); setSaved(false); setDrafted(true); setSummary(null);
   };
   const mapExercise = (index: number, change: (exercise: LoggerExercise) => LoggerExercise) =>
     mutate((exercises) => exercises.map((exercise) => exercise.index === index ? change(exercise) : exercise));
@@ -381,22 +398,24 @@ export function TrainView({ lang, sex, initialSegment = "today", startInFocus = 
     ? (saved ? { kind: "saved" } : { kind: "backfill", date: logDate })
     : saved ? { kind: "saved" } : dayLogged ? { kind: "update" } : { kind: "finish" };
 
-  const save = async () => {
+  /** retry: "Retry" on Needs attention -- no second "finish?" question, and a save the offline
+   *  queue had to drop (the dock shows it as saved) is sent again as an update of the day. */
+  const save = async (retry = false) => {
     if (!workout || saving) return;
     const entries = buildSaveEntries(workout.exercises);
     if (!entries.length) return;
-    const action = dockAction;
+    const action: DockAction = retry && dockAction.kind === "saved" ? (logDate ? { kind: "backfill", date: logDate } : { kind: "update" }) : dockAction;
     const startedSave = Date.now();
     // Finishing ends the session clock; editing an already-saved day leaves it (and its stored
     // length) alone, and a back-filled day was never timed.
     const final = action.kind === "finish" ? session.finalClock(startedSave) : undefined;
     const elapsed = sessionElapsedSec(final, startedSave);
-    if (action.kind === "finish") {
+    if (action.kind === "finish" && !retry) {
       const sets = countFilledSets(workout.exercises);
       const ok = await confirmDialog(elapsed ? t(lang, "finish_confirm", { sets, time: fmtDuration(elapsed) }) : t(lang, "finish_confirm_no_time", { sets }));
       if (!ok) return;
     }
-    setSaving(true); setActionError(null); setQueued(false);
+    setSaving(true); setActionError(null); setQueuedDate(null); setSaveFailed(false);
     const targetDate = logDate;
     // One key per logical save, reused if it has to wait for the network (logic/offlineSaves.ts).
     const idempotencyKey = crypto.randomUUID();
@@ -410,6 +429,7 @@ export function TrainView({ lang, sex, initialSegment = "today", startInFocus = 
         body: typedBody<"saveWorkout">({ entries, ...(targetDate ? { date: targetDate } : {}), ...timing }),
       });
       const doneAt = Date.now();
+      track("app_save_ok");
       const use = targetUse(workout.exercises);
       if (use.kept) track("app_target_kept");
       if (use.edited) track("app_target_edited");
@@ -447,14 +467,17 @@ export function TrainView({ lang, sex, initialSegment = "today", startInFocus = 
         enqueueSave(localStorage, { key: idempotencyKey, date, body: { entries, date, ...timing }, queuedAt: Date.now() });
         mirrorToDevice(OFFLINE_SAVES_KEY);
         window.dispatchEvent(new Event("trix:offline-save"));
+        track("app_save_queued");
         if (action.kind === "finish") session.finish(final);
-        setSaved(true); setDrafted(false); setSavedAt(Date.now()); setQueued(true); setRestoredFrom(null);
+        setSaved(true); setDrafted(false); setSavedAt(Date.now()); setQueuedDate(date); setRestoredFrom(null);
         window.Telegram?.WebApp.HapticFeedback?.notificationOccurred("warning");
         return;
       }
       // A 409 means the idempotency layer found this exact save still in flight; it clears within
       // ~30s and a retry (fresh key, same form data -- the draft is kept) then succeeds.
       setActionError(err);
+      setSaveFailed(true);
+      track("app_save_failed");
       scrollToTop();
     } finally { setSaving(false); }
   };
@@ -504,8 +527,9 @@ export function TrainView({ lang, sex, initialSegment = "today", startInFocus = 
   const dock = (
     <SaveDock
       lang={lang} action={dockAction} saving={saving} disabled={filled === 0} savedAt={savedAt} drafted={drafted}
-      sync={sync} queued={queued} clock={logDate ? undefined : session.clock} filledSets={filledSets}
-      onPress={() => void save()} restBar={restBar}
+      sync={sync} saveState={saveStatus({ saving, failed: saveFailed, queued: queuedDate !== null, saved })}
+      clock={logDate ? undefined : session.clock} filledSets={filledSets}
+      onPress={() => void save()} onRetry={() => void save(true)} restBar={restBar}
     />
   );
   const title = workout.muscleGroup || t(lang, "training_session_title");

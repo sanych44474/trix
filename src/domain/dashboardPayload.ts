@@ -28,6 +28,7 @@ import type {
   WorkoutLogDoc,
 } from "../types";
 import { trainingWeekdaysOf } from "./trainingDays";
+import { shownTargets } from "./mealplan";
 
 export const CALENDAR_DAYS = 84; // 12 weeks
 export const MACRO_DAYS = 7;
@@ -243,6 +244,9 @@ export function assemblePayload(
     });
   }
 
+  // Under 16 the shown targets are never below maintenance, whatever was stored (ADR-0019); a
+  // clamped day gets its rest day derived from it.
+  const { targets, restTargets } = shownTargets(user.profile, user.nutrition, plan?.restDayNutrition);
   return {
     lang: user.lang,
     today,
@@ -289,8 +293,8 @@ export function assemblePayload(
     ...(user.profile.sex ? { sex: user.profile.sex } : {}),
     exercises,
     macros: {
-      ...(user.nutrition ? { targets: user.nutrition } : {}),
-      ...(plan?.restDayNutrition ? { restTargets: plan.restDayNutrition } : {}),
+      ...(targets ? { targets } : {}),
+      ...(restTargets ? { restTargets } : {}),
       days: macroDays,
     },
   };

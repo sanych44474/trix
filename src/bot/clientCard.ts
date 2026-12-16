@@ -1,16 +1,16 @@
 // The owner's view of a user's plan in the bot (owner tools, ADR-0012): the day picker and one
 // day, read-only. The trainer's chat client card that also lived here was retired with the chat.
 import { InlineKeyboard } from "grammy";
-import type { Weekday } from "../../types";
-import { getActivePlan, getDraftPlan } from "../../adapters/d1/v2Plans";
-import { getUser } from "../../adapters/d1/v2Users";
-import { getPlanDay } from "../../domain/progression";
-import { t } from "../../locales/i18n";
-import { renderToday, weekdayName } from "../../render/telegramText";
-import { type MyContext, reply, setEditOwner } from "../../adapters/telegram/context";
-import { healPlanNamesForDisplay } from "../exercise/catalog";
-import { videosForDays } from "../plan/exerciseVideos";
-import { editDayKb } from "./trainerCommon";
+import type { Weekday } from "../types";
+import { getActivePlan, getDraftPlan } from "../adapters/d1/v2Plans";
+import { getUser } from "../adapters/d1/v2Users";
+import { getPlanDay } from "../domain/progression";
+import { t } from "../locales/i18n";
+import { renderToday, weekdayName } from "../render/telegramText";
+import { type MyContext, reply, setEditOwner } from "../adapters/telegram/context";
+import { healPlanNamesForDisplay } from "../features/exercise/catalog";
+import { videosForDays } from "../features/plan/exerciseVideos";
+import { editDayKb } from "../features/trainer/trainerCommon";
 
 // Enter "edit this user's plan" mode → show a day picker. Shared by trainer & owner.
 export async function showPlanEditPicker(ctx: MyContext, targetId: number, prefix: string, headerName: string) {

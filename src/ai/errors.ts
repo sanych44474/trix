@@ -49,6 +49,14 @@ export async function withKeys<T>(
   throw lastErr ?? new Error("all API keys failed");
 }
 
+/** Token counts a provider reported for one generation. A count the provider did not report is absent. */
+export interface TokenUsage {
+  model: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+}
+
 export interface GenInput {
   system: string;
   user: string;
@@ -64,7 +72,7 @@ export interface GenInput {
                       // so one slow provider can't blow the whole-chain budget before fallback
   deadlineMs?: number; // absolute epoch-ms budget for THIS provider's whole model×key ladder —
                        // stop starting new attempts past it so the chain can still reach fallbacks
-  onUsage?: (totalTokens: number) => void; // reports token usage of the SUCCESSFUL generation
+  onUsage?: (usage: TokenUsage) => void; // reports token usage of a generation, with the model that answered
   onPartial?: (textSoFar: string) => void; // stream: called with the accumulated text as it arrives
   workersaiModels?: string[]; // Workers AI models for this call's tier (ai/models.ts), in order
   onNeurons?: (model: string, neurons: number) => void; // Workers AI: estimated spend of the answer

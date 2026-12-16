@@ -7,7 +7,7 @@ import { listPollAnswers, listPollAnswersByUser, recordPollChoice, recordPollPri
 import { localParts } from "../domain/localTime";
 import { parsePollPrice, summarizePoll, type PollChoice } from "../domain/pricePoll";
 import { broadcastQueue } from "../features/owner/broadcastQueue";
-import { isOwner } from "../features/owner/ownerAccess";
+import { isOwner } from "./ownerAccess";
 import { pricePollKb, pricePollText, queuePricePoll } from "../features/owner/pricePoll";
 import { escapeHtml, t } from "../locales/i18n";
 import { type MyContext, reply, setMode } from "../adapters/telegram/context";

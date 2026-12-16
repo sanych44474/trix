@@ -5,7 +5,8 @@
 import { safeJsonParse } from "../adapters/d1/shared";
 import { deleteOnboardingDraft, getOnboardingDraft, saveOnboardingDraft } from "../adapters/d1/v2OnboardingDraft";
 import { CALORIE_FIELDS } from "../domain/profileGaps";
-import { computeTargets, restDayTargets } from "../domain/mealplan";
+import { computeTargets, restDayTargetsFor } from "../domain/mealplan";
+import { isUnder16 } from "../domain/ageRules";
 import { updateActivePlanNutrition } from "../adapters/d1/v2Plans";
 import { listProgressPhotos } from "../adapters/d1/v2Tracking";
 import { updateUser } from "../adapters/d1/v2Users";
@@ -15,7 +16,8 @@ import { countReferrals } from "../adapters/d1/v2Gamification";
 import { botDeepLink } from "../notify/links";
 import { t } from "../locales/i18n";
 import { miniAppUser } from "./auth";
-import { readJsonBody } from "./validate";
+import { answersPatch, onboardingDraft } from "./bodySchemas";
+import { readBody } from "./validate";
 import type { Env, Lang, UserProfile } from "../types";
 import type { TKey } from "../adapters/telegram/context";
 import { finalizeOnboardingPlan } from "../features/plan/planService";
@@ -74,11 +76,11 @@ export async function handleProfileApi(req: Request, url: URL, env: Env): Promis
   // This is a partial-update PATCH -- each field is independently optional and an
   // invalid/out-of-range value is silently dropped (kept at its previous value) rather than
   // rejecting the whole request, so a client sending one bad field doesn't lose every other field
-  // in the same save. That's intentional and stays as hand-rolled per-field checks; readJsonBody
-  // only adds the size cap this endpoint was missing.
-  const parsedProfile = await readJsonBody(req);
+  // in the same save. That's intentional and stays as per-field checks; answersPatch only checks
+  // that the body is a JSON object.
+  const parsedProfile = await readBody(req, answersPatch);
   if (!parsedProfile.ok) return parsedProfile.response;
-  const body = parsedProfile.body as Record<string, unknown>;
+  const body = parsedProfile.value;
 
   // The answer fields are shared with the onboarding submit (domain/onboardingAnswers.ts). This is a
   // partial update: an invalid value is dropped and keeps its previous value, so the per-field errors
@@ -110,10 +112,12 @@ export async function handleProfileApi(req: Request, url: URL, env: Env): Promis
   // targets from the real numbers. Changing a value that was already set leaves the targets alone
   // -- they may carry adaptive-calorie corrections (domain/adaptiveCalories.ts) a recompute would lose.
   const filledGap = CALORIE_FIELDS.some((k) => user.profile[k] === undefined && profile[k] !== undefined);
-  if (filledGap && user.onboarded) {
+  // An age edit across 16 changes whether a deficit is allowed (ADR-0019): recompute too.
+  const crossed16 = isUnder16(user.profile.age) !== isUnder16(profile.age);
+  if ((filledGap || crossed16) && user.onboarded) {
     const nutrition = computeTargets(profile);
     await updateUser(env.DB, user._id, { profile, nutrition });
-    await updateActivePlanNutrition(env.DB, user._id, nutrition, restDayTargets(nutrition)).catch(() => {});
+    await updateActivePlanNutrition(env.DB, user._id, nutrition, restDayTargetsFor(profile, nutrition)).catch(() => {});
   } else {
     await updateUser(env.DB, user._id, { profile });
   }
@@ -145,13 +149,12 @@ export async function handleOnboardingApi(req: Request, url: URL, env: Env, ctx?
     }
     if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
     if (user.onboarded) return Response.json({ ok: true });
-    const parsedDraft = await readJsonBody(req);
+    const parsedDraft = await readBody(req, onboardingDraft);
     if (!parsedDraft.ok) return parsedDraft.response;
-    const d = parsedDraft.body as { answers?: unknown; answered?: unknown; total?: unknown };
-    const answers = d.answers && typeof d.answers === "object" && !Array.isArray(d.answers) ? JSON.stringify(d.answers) : "";
-    const total = Number(d.total);
-    const answered = Number(d.answered);
-    if (!answers || answers.length > 4096 || !Number.isInteger(total) || total < 1 || total > 30 || !Number.isInteger(answered) || answered < 0 || answered > total) {
+    const d = parsedDraft.value;
+    const answers = JSON.stringify(d.answers);
+    const { total, answered } = d;
+    if (answers.length > 4096 || answered > total) {
       return typedFailure(400, "validation_error", "bad request");
     }
     // The first saved answer is the form's funnel "started" (the bot wizard counts its own); later
@@ -165,9 +168,9 @@ export async function handleOnboardingApi(req: Request, url: URL, env: Env, ctx?
   if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
   if (user.onboarded) return typedFailure(400, "validation_error", "already onboarded");
 
-  const parsedOb = await readJsonBody(req);
+  const parsedOb = await readBody(req, answersPatch);
   if (!parsedOb.ok) return parsedOb.response;
-  const body = parsedOb.body as Record<string, unknown>;
+  const body = parsedOb.value;
 
   // The same answer fields the Mini App's PATCH takes, plus the onboarding-only ones (domain/onboardingAnswers.ts).
   // An invalid optional answer is dropped, as before; `fields` names the answers that were not accepted.

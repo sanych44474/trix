@@ -67,6 +67,8 @@ fun ProgramSharingScreen(onBack: () -> Unit) {
                             OutlinedButton(onClick = { vm.pickTemplate(tpl.id) }, modifier = Modifier.fillMaxWidth()) { Text(tpl.name) }
                         }
                     }
+                    // What the picked template holds, before it is published or assigned.
+                    s.templateId?.let { TemplatePreviewPanel(it) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(enabled = s.templateId != null && !s.busy, onClick = { vm.publish(library = true) }) {
                             Text(stringResource(Res.string.tt_publish_library))
@@ -76,19 +78,6 @@ fun ProgramSharingScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-            }
-
-            // Publish my own active plan to the library.
-            Text(stringResource(Res.string.tt_my_plan_title), style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(
-                value = myName,
-                onValueChange = { myName = it.take(48) },
-                label = { Text(stringResource(Res.string.tt_my_plan_name)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Button(enabled = myName.isNotBlank() && !s.busy, onClick = { vm.publishOwnPlan(myName) }) {
-                Text(stringResource(Res.string.tt_my_plan_btn))
             }
 
             // Assign the selected template to the clients ticked below.
@@ -107,6 +96,19 @@ fun ProgramSharingScreen(onBack: () -> Unit) {
                     onClick = { vm.assign() },
                 ) { Text(stringResource(Res.string.tt_assign_btn, s.picked.size)) }
                 if (s.templateId == null) Text(stringResource(Res.string.tt_pick_template), style = MaterialTheme.typography.bodySmall)
+            }
+
+            // Publish my own active plan to the library.
+            Text(stringResource(Res.string.tt_my_plan_title), style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(
+                value = myName,
+                onValueChange = { myName = it.take(48) },
+                label = { Text(stringResource(Res.string.tt_my_plan_name)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(enabled = myName.isNotBlank() && !s.busy, onClick = { vm.publishOwnPlan(myName) }) {
+                Text(stringResource(Res.string.tt_my_plan_btn))
             }
 
             // Outcome of the last action.

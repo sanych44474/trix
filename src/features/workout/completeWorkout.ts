@@ -60,18 +60,19 @@ async function applyWorkoutSave(
   entries: WorkoutSaveEntry[],
   date: string,
   weekday: Weekday,
-  rawText: string,
+  rawText: string | undefined,
   isPastEdit = false, // true when `date` is a backfilled day, not today (Mini App only -- the chat path always logs today)
   timing?: { durationSec?: number; restTotalSec?: number }, // Mini App only: the measured session clock
   loggedBy?: number, // the trainer logging this day for the client (ADR-0018); absent = the user themselves
+  keep: LoggedExercise[] = [], // the quick log: exercises already in the day, written back as they are and not scored again
 ): Promise<WorkoutSaveOutcome> {
-  const exercises: LoggedExercise[] = entries.map((e) => ({
+  const exercises: LoggedExercise[] = [...keep, ...entries.map((e) => ({
     name: e.name,
     setsDone: e.sets,
     skipped: false,
     ...(e.rpe !== undefined ? { rpe: e.rpe } : {}),
     ...(e.planName ? { planName: e.planName } : {}),
-  }));
+  }))];
   // Checked BEFORE the save: if this user already had a completed workout, today's save (new or
   // an edit of an already-logged day -- upsertWorkoutLog's ON CONFLICT means either is possible)
   // is never their first. A pre-save count of 0 means it unambiguously is, no further check needed.
@@ -161,18 +162,22 @@ export async function completeWorkout(
   o: {
     date: string;
     weekday: Weekday;
-    rawText: string;
+    /** The day's notes. Undefined stores none (the quick log keeps whatever the day already had). */
+    rawText: string | undefined;
     isPastEdit?: boolean;
     timing?: { durationSec?: number; restTotalSec?: number };
     /** The trainer logging this workout for their client. It still counts in full (records, level,
      * squad post), but the trainer is not told about a workout they logged themselves. */
     loggedBy?: number;
+    /** The quick log merges one exercise into the day: the day's other exercises are kept in the log
+     * but not scored again, so a PR already counted earlier that day is not counted twice. */
+    keep?: LoggedExercise[];
     api: Pick<Api, "sendMessage">;
     defer?: (work: Promise<unknown>) => void;
   },
 ): Promise<WorkoutCompletion> {
   const isPastEdit = o.isPastEdit ?? false;
-  const outcome = await applyWorkoutSave(env.DB, user, entries, o.date, o.weekday, o.rawText, isPastEdit, o.timing, o.loggedBy);
+  const outcome = await applyWorkoutSave(env.DB, user, entries, o.date, o.weekday, o.rawText, isPastEdit, o.timing, o.loggedBy, o.keep);
   const lv = await advanceLevel(env.DB, user);
 
   if (!isPastEdit && !o.loggedBy && user.role === "client" && user.trainerId) {

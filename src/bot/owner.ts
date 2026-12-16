@@ -22,15 +22,15 @@ import { aiJSON } from "../ai/index";
 import * as P from "../ai/prompts";
 import { ownerHubMenu } from "../adapters/telegram/keyboards";
 import { type MyContext, HTML, clearEditOwner, reply, setMode } from "../adapters/telegram/context";
-import { buildPlanDoc } from "../features/plan/planBuild";
-import { deferAi } from "../features/aiDefer";
+import { buildPlanDocRaw } from "../features/plan/planBuild";
+import { deferAi } from "./aiDefer";
 import { dashboardUrl } from "../notify/appLinks";
 import { mainMenu, menuBtn } from "../adapters/telegram/keyboards";
-import { showPlanEditPicker, showPlanEditDay } from "../features/trainer/clientCard";
+import { showPlanEditPicker, showPlanEditDay } from "./clientCard";
 import { monoTable } from "../features/owner/reportFormat";
 import { ownerReportWindows } from "../features/owner/ownerMetrics";
 import { orOverview, orEngagement, orRetention, orAI, orTrainers, orOnboarding, orErrors, orUsers, buildOwnerReport } from "../features/owner/ownerReport";
-import { isOwner } from "../features/owner/ownerAccess";
+import { isOwner } from "./ownerAccess";
 import { secretMatches } from "../domain/secrets";
 import { withinLimit } from "../adapters/rateLimit/limits";
 
@@ -102,7 +102,7 @@ export async function sendOwnerSection(ctx: MyContext, section: string) {
   }
   let text: string;
   if (section === "overview") text = await orOverview(ctx.db);
-  else if (section === "ai") text = await orAI(ctx.db, ctx.env);
+  else if (section === "ai") text = await orAI(ctx.db, ctx.env, lang);
   else if (section === "trainers") text = await orTrainers(ctx.db);
   else if (section === "onboarding") text = await orOnboarding(ctx.db);
   else if (section === "errors") text = await orErrors(ctx.db);
@@ -345,7 +345,7 @@ export async function ownerUserAction(ctx: MyContext, userId: number, action: st
     deferAi(ctx, "owner_regen", async () => {
       const records = await listStrength(ctx.db, userId, 8);
       const prs = records.length ? records.map((r) => `${r.exercise}: ${formatRecordBest(r)}`).join("\n") : undefined;
-      const plan = await buildPlanDoc(ctx, target.lang, target.profile, userId, { prs });
+      const plan = await buildPlanDocRaw(ctx.env, ctx.db, target.lang, target.profile, userId, { prs });
       await setActivePlan(ctx.db, plan);
       if (!target.onboarded) {
         logInfo("onboarding_completed", { role: target.role });

@@ -6,7 +6,8 @@ name: Deploy
 # workflow's run history, since the test job lived entirely in a separate file/run):
 #   test   -- calls ci.yml, whose three jobs (typecheck/build/audit, node:test, Workers-runtime
 #             tests) run in PARALLEL. No gate.
-#   deploy -- needs: test, so it can never start on a commit whose checks didn't pass, then waits
+#   staging -- optional (vars.STAGING_ENABLED), rehearses migrations + deploy + smoke on its own Worker.
+#   deploy -- needs: test (and staging when enabled), so it can never start on a commit whose checks didn't pass, then waits
 #             for the `production` environment's required reviewer before touching anything live.
 # `needs:` also removes a whole class of complexity the old workflow_run version needed: every
 # job runs against the exact same checkout of the exact same commit by construction, so there's
@@ -41,9 +42,80 @@ jobs:
     name: Checks
     uses: ./.github/workflows/ci.yml
 
+  # Pre-production rehearsal against its own Worker (`trix-staging`), D1 (`trix-staging`), R2, queue
+  # and Durable Objects (wrangler.toml `[env.staging]`). It runs the same migration -> deploy ->
+  # smoke order as production, so a migration that breaks on a real D1, or a Worker that does not
+  # boot, fails here before the `production` reviewer is asked. Off until the owner creates the
+  # resources and sets the repository variable STAGING_ENABLED=true (docs/runbooks/staging.md); while
+  # it is off this job is skipped and production runs exactly as before.
+  # No reviewer on the `staging` environment: it holds no real user data.
+  staging:
+    name: Deploy to staging
+    needs: test
+    if: ${{ vars.STAGING_ENABLED == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_WORKER_URL }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node and install dependencies
+        uses: ./.github/actions/node-deps
+
+      - name: Inject staging configuration
+        uses: ./.github/actions/wrangler-config
+        with:
+          environment: staging
+          d1-database-id: ${{ secrets.STAGING_D1_DATABASE_ID }}
+          worker-url: ${{ vars.STAGING_WORKER_URL }}
+          bot-username: ${{ vars.STAGING_BOT_USERNAME }}
+          bot-id: ${{ vars.STAGING_BOT_ID }}
+          bot-name: ${{ vars.STAGING_BOT_NAME }}
+
+      - name: Build Mini App shell
+        env:
+          BOT_USERNAME: ${{ vars.STAGING_BOT_USERNAME }}
+        run: npm run build:webapp:all
+
+      - name: Apply D1 migrations (staging)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler d1 migrations apply trix-staging --remote --env staging
+
+      - name: Ensure queues exist (staging)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          for q in trix-staging-broadcast trix-staging-broadcast-dlq; do
+            npx wrangler queues info "$q" >/dev/null 2>&1 || npx wrangler queues create "$q"
+          done
+
+      - name: Deploy Worker (staging)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --env staging
+
+      - name: Smoke test (staging)
+        env:
+          SMOKE_URL: ${{ vars.STAGING_WORKER_URL }}
+        run: node scripts/smoke.mjs
+
+  # `needs: [test, staging]` alone would skip this job whenever staging is skipped (a skipped need
+  # skips its dependents). The explicit `if` with `!cancelled()` overrides that: production runs when
+  # checks passed and staging either passed or was not enabled, and is blocked when staging failed.
   deploy:
     name: Deploy to Cloudflare
-    needs: test
+    needs: [test, staging]
+    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.staging.result == 'success' || needs.staging.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
@@ -98,6 +170,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          set -euo pipefail
           for q in trix-broadcast trix-broadcast-dlq; do
             npx wrangler queues info "$q" >/dev/null 2>&1 || npx wrangler queues create "$q"
           done
@@ -118,6 +191,9 @@ jobs:
   android:
     name: Android release
     needs: deploy
+    # Explicit: the default success() also looks at deploy's skipped `staging` need and would skip
+    # this job whenever staging is off, even after a good production deploy.
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     permissions:
       contents: write # the release job tags the released commit
     uses: ./.github/workflows/android-release.yml

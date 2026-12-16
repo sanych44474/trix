@@ -29,7 +29,8 @@ import {
 import { getClientForTrainer, getTrainer, listClients } from "../adapters/d1/v2Trainer";
 import { logInfo } from "../log";
 import { miniAppUser } from "./auth";
-import { readJsonBody } from "./validate";
+import { trainerFinance, trainerSessions } from "./bodySchemas";
+import { type FieldSchema, readBody } from "./validate";
 import type { Env } from "../types";
 import { typedFailure } from "./failure";
 
@@ -125,9 +126,10 @@ export async function handleTrainerScheduleApi(req: Request, url: URL, env: Env)
   }
 
   if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
-  const parsed = await readJsonBody(req);
+  const bodySchema: FieldSchema<Record<string, unknown>> = isSessions ? trainerSessions : trainerFinance;
+  const parsed = await readBody(req, bodySchema);
   if (!parsed.ok) return parsed.response;
-  const body = parsed.body as Record<string, unknown>;
+  const body = parsed.value;
   const action = typeof body.action === "string" ? body.action : "";
 
   if (isSessions) {

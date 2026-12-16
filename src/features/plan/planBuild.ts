@@ -1,10 +1,9 @@
 // Building a plan document: the AI split, exercise and methodology translation, technique
 // validation, and swaps for exercises the user dislikes. No Telegram context in here.
-import { computeTargets, restDayTargets } from "../../domain/mealplan";
+import { planNutrition } from "../../domain/mealplan";
 import { autoBalanceSplit } from "../../domain/planAutoBalance";
 import type { CatalogExercise, Env, Lang, PlanDay, PlanExercise, PlanDoc, UserDoc, Weekday } from "../../types";
 import type { AiPlanResponse as AiPlan } from "../../domain/plan-schema";
-import type { MyContext } from "../../adapters/telegram/context";
 import { logInfo } from "../../log";
 import { countExercises, getCatalogExercise, getExerciseTranslation, listCandidatesByMuscles } from "../../adapters/d1/v2Catalog";
 import { finishGeneratedSplit } from "../../domain/planAdapt";
@@ -127,16 +126,6 @@ async function translatePlanMeta(
   } catch {
     return { methodology, nutritionNotes };
   }
-}
-
-export async function buildPlanDoc(
-  ctx: MyContext,
-  lang: Lang,
-  profile: UserDoc["profile"],
-  forUserId: number,
-  opts: { prs?: string; authoredBy?: number; trainerStyle?: string } = {},
-): Promise<PlanDoc> {
-  return buildPlanDocRaw(ctx.env, ctx.db, lang, profile, forUserId, opts);
 }
 
 // Transform a validated AI plan's split into clean PlanDays: sanitize every text field, clamp
@@ -276,25 +265,17 @@ export async function buildPlanDocRaw(
   // invocation past the Workers subrequest cap ("Too many subrequests" on plan/ai). Videos are
   // populated lazily instead: videosForDays() backfills any cache miss in a waitUntil() when the
   // user first opens the plan/today, and the owner /refreshvideos + backfill cover the rest.
-  const formulaNutrition = profile.weightKg && profile.heightCm ? computeTargets(profile) : null;
+  // The model is given the formula targets (planUser) but doesn't reliably copy them — pin them;
+  // without body metrics keep its numbers, never below maintenance under 16 (domain/mealplan.ts).
+  const { nutrition, restDayNutrition } = planNutrition(profile, ai.nutrition, ai.restDayNutrition);
   return {
     userId: forUserId,
     active: false,
     status: "active",
     authoredBy: opts.authoredBy,
     split: translatedSplit,
-    // The model is given the formula targets (planUser) but doesn't reliably copy them — pin them.
-    nutrition: {
-      ...ai.nutrition,
-      ...(formulaNutrition ?? {}),
-      ...(translatedNutNotes !== undefined ? { notes: translatedNutNotes } : {}),
-    },
-    // Rest day follows the pinned training-day numbers (fewer carbs, same protein/fat).
-    ...(formulaNutrition
-      ? { restDayNutrition: restDayTargets(formulaNutrition) }
-      : ai.restDayNutrition && typeof ai.restDayNutrition.calories === "number"
-        ? { restDayNutrition: ai.restDayNutrition }
-        : {}),
+    nutrition: { ...nutrition, ...(translatedNutNotes !== undefined ? { notes: translatedNutNotes } : {}) },
+    ...(restDayNutrition ? { restDayNutrition } : {}),
     supplements: [],
     methodology: translatedMethodology,
     ...(ai.movementAudit ? { movementAudit: cleanAi(ai.movementAudit) } : {}),

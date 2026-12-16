@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Template preview before assigning (TemplatePreviewPanel.kt) -->
+    <string name="tpl_preview_title">What the client gets</string>
+    <string name="tpl_preview_totals">%1$d training days · %2$d exercises</string>
+    <string name="tpl_preview_empty">This template has no training days yet.</string>
+    <string name="tpl_preview_error">Couldn't load this template.</string>
+    <string name="tpl_preview_retry">Try again</string>
+    <string name="tpl_preview_notes">Progression notes</string>
+    <string name="tpl_preview_day_meta">%1$d exercises</string>
+    <string name="tpl_preview_show">Preview</string>
+    <string name="tpl_preview_hide">Hide preview</string>
+</resources>

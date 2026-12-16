@@ -1,6 +1,10 @@
 import { withinLimit } from "../adapters/rateLimit/limits";
 import { getUser } from "../adapters/d1/v2Users";
-import { newAppAccount } from "../adapters/d1/v2AppAccount";
+import {
+  accountIdForEmail, anyEmailOfAccount, bumpEmailChallengeAttempts, claimEmailChallenge, consumeEmailChallengeById,
+  countEmailChallengesSince, createEmailAccount, deleteExpiredSessions, deleteStaleEmailChallenges, findOpenEmailChallenge,
+  hasGoogleIdentity, insertEmailChallengeUnlessRecent, insertEmailMapping,
+} from "../adapters/d1/v2Auth";
 import { randomDigits, safeEqual, toHex } from "../domain/secrets";
 import type { Env, Lang } from "../types";
 import { createSession, revokeSession, sessionDelivery, sessionTokenFromRequest, clearedSessionCookie } from "./appSessions";
@@ -78,32 +82,14 @@ function randomHex(bytes: number): string {
   return toHex(crypto.getRandomValues(new Uint8Array(bytes)));
 }
 
-async function createEmailAccount(env: Env, email: string, lang: Lang, now: string): Promise<number> {
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const { accountId, statements } = newAppAccount(env.DB, lang, now);
-    try {
-      await env.DB.batch([
-        ...statements,
-        env.DB.prepare("INSERT INTO v2_auth_emails (email, accountId, createdAt) VALUES (?, ?, ?)").bind(email, accountId, now),
-      ]);
-      return accountId;
-    } catch (err) {
-      const raced = await env.DB.prepare("SELECT accountId FROM v2_auth_emails WHERE email = ? COLLATE NOCASE").bind(email).first<{ accountId: number }>().catch(() => null);
-      if (raced) return raced.accountId;
-      if (attempt === 3) throw err;
-    }
-  }
-  throw new Error("account creation failed");
-}
-
 async function sessionRoute(req: Request, url: URL, env: Env): Promise<Response> {
   const identity = await miniAppIdentity(req, url, env);
   if (!identity) return json({ authenticated: false });
   const [email, google] = await Promise.all([
-    env.DB.prepare("SELECT email FROM v2_auth_emails WHERE accountId = ? LIMIT 1").bind(identity.user._id).first<{ email: string }>(),
-    env.DB.prepare("SELECT 1 AS linked FROM v2_auth_identities WHERE provider = 'google' AND accountId = ? LIMIT 1").bind(identity.user._id).first<{ linked: number }>(),
+    anyEmailOfAccount(env.DB, identity.user._id),
+    hasGoogleIdentity(env.DB, identity.user._id),
   ]);
-  return json({ authenticated: true, accountId: identity.user._id, method: identity.method, email: email?.email ?? null, googleLinked: !!google });
+  return json({ authenticated: true, accountId: identity.user._id, method: identity.method, email, googleLinked: google });
 }
 
 async function startRoute(req: Request, url: URL, env: Env): Promise<Response> {
@@ -126,21 +112,20 @@ async function startRoute(req: Request, url: URL, env: Env): Promise<Response> {
   const nowIso = now.toISOString();
   const expiresAt = new Date(now.getTime() + OTP_TTL_MS).toISOString();
   const codeHash = await digestCode(env.AUTH_SECRET, id, email, code);
-  await env.DB.prepare("DELETE FROM v2_auth_email_challenges WHERE createdAt < ?").bind(new Date(now.getTime() - 86_400_000).toISOString()).run();
-  await env.DB.prepare("DELETE FROM v2_auth_sessions WHERE expiresAt <= ?").bind(nowIso).run();
+  await deleteStaleEmailChallenges(env.DB, new Date(now.getTime() - 86_400_000).toISOString());
+  await deleteExpiredSessions(env.DB, nowIso);
   // Durable per-email cap: the Rate Limiting binding counts per location and fails open, so it cannot
   // be the only limit on how many codes one inbox receives.
-  const sentLastHour = await env.DB.prepare("SELECT COUNT(*) AS n FROM v2_auth_email_challenges WHERE email = ? COLLATE NOCASE AND createdAt > ?")
-    .bind(email, new Date(now.getTime() - 3_600_000).toISOString()).first<{ n: number }>();
-  if ((sentLastHour?.n ?? 0) >= MAX_CODES_PER_HOUR) return failure("rate_limited", "Too many attempts. Try again later.", 429);
-  const inserted = await env.DB.prepare(
-    `INSERT INTO v2_auth_email_challenges (id, email, codeHash, linkAccountId, createdAt, expiresAt)
-     SELECT ?, ?, ?, ?, ?, ?
-     WHERE NOT EXISTS (SELECT 1 FROM v2_auth_email_challenges WHERE email = ? AND createdAt > ? AND consumedAt IS NULL)`,
-  ).bind(id, email, codeHash, identity?.user._id ?? null, nowIso, expiresAt, email, new Date(now.getTime() - 60_000).toISOString()).run();
-  if (!inserted.meta.changes) return failure("rate_limited", "A code was sent recently. Try again in a minute.", 429);
+  const sentLastHour = await countEmailChallengesSince(env.DB, email, new Date(now.getTime() - 3_600_000).toISOString());
+  if (sentLastHour >= MAX_CODES_PER_HOUR) return failure("rate_limited", "Too many attempts. Try again later.", 429);
+  const inserted = await insertEmailChallengeUnlessRecent(
+    env.DB,
+    { id, email, codeHash, linkAccountId: identity?.user._id ?? null, createdAt: nowIso, expiresAt },
+    new Date(now.getTime() - 60_000).toISOString(),
+  );
+  if (!inserted) return failure("rate_limited", "A code was sent recently. Try again in a minute.", 429);
   if (!(await sendCode(env, email, code, requestLang(payload?.lang)))) {
-    await env.DB.prepare("UPDATE v2_auth_email_challenges SET consumedAt = ? WHERE id = ?").bind(new Date().toISOString(), id).run();
+    await consumeEmailChallengeById(env.DB, id, new Date().toISOString());
     return failure("email_delivery_failed", "Could not send the code. Try again later.", 502);
   }
   return json({ challengeId: id, expiresInSeconds: OTP_TTL_MS / 1000 });
@@ -159,40 +144,35 @@ async function verifyRoute(req: Request, url: URL, env: Env): Promise<Response> 
     return failure("rate_limited", "Too many attempts. Try again later.", 429);
   }
   const now = new Date().toISOString();
-  const challenge = await env.DB.prepare(
-    "SELECT id, codeHash, linkAccountId, attempts FROM v2_auth_email_challenges WHERE id = ? AND email = ? COLLATE NOCASE AND expiresAt > ? AND consumedAt IS NULL",
-  ).bind(challengeId, email, now).first<{ id: string; codeHash: string; linkAccountId: number | null; attempts: number }>();
+  const challenge = await findOpenEmailChallenge(env.DB, challengeId, email, now);
   if (!challenge || challenge.attempts >= MAX_ATTEMPTS) return failure("invalid_code", "This code is invalid or expired. Request a new one.", 401);
   const actualHash = await digestCode(env.AUTH_SECRET, challenge.id, email, code);
   if (!safeEqual(challenge.codeHash, actualHash)) {
-    await env.DB.prepare("UPDATE v2_auth_email_challenges SET attempts = attempts + 1 WHERE id = ? AND consumedAt IS NULL AND attempts < ?").bind(challengeId, MAX_ATTEMPTS).run();
+    await bumpEmailChallengeAttempts(env.DB, challengeId, MAX_ATTEMPTS);
     return failure("invalid_code", "This code is invalid or expired. Request a new one.", 401);
   }
-  const consumed = await env.DB.prepare(
-    "UPDATE v2_auth_email_challenges SET consumedAt = ? WHERE id = ? AND consumedAt IS NULL AND expiresAt > ? AND attempts < ? RETURNING id",
-  ).bind(now, challengeId, now, MAX_ATTEMPTS).first<{ id: string }>();
-  if (!consumed) return failure("invalid_code", "This code is invalid or expired. Request a new one.", 401);
+  if (!(await claimEmailChallenge(env.DB, challengeId, now, MAX_ATTEMPTS))) return failure("invalid_code", "This code is invalid or expired. Request a new one.", 401);
 
   let accountId: number;
-  const mapping = await env.DB.prepare("SELECT accountId FROM v2_auth_emails WHERE email = ? COLLATE NOCASE").bind(email).first<{ accountId: number }>();
-  if (mapping) {
-    if (challenge.linkAccountId !== null && challenge.linkAccountId !== mapping.accountId) {
+  const mapping = await accountIdForEmail(env.DB, email);
+  if (mapping !== null) {
+    if (challenge.linkAccountId !== null && challenge.linkAccountId !== mapping) {
       return failure("email_in_use", "This email belongs to another account", 409);
     }
-    accountId = mapping.accountId;
+    accountId = mapping;
   } else if (challenge.linkAccountId !== null) {
     const linkedUser = await getUser(env.DB, challenge.linkAccountId);
     if (!linkedUser) return failure("account_unavailable", "The linked account is unavailable", 409);
     try {
-      await env.DB.prepare("INSERT INTO v2_auth_emails (email, accountId, createdAt) VALUES (?, ?, ?)").bind(email, challenge.linkAccountId, now).run();
+      await insertEmailMapping(env.DB, email, challenge.linkAccountId, now);
       accountId = challenge.linkAccountId;
     } catch {
-      const raced = await env.DB.prepare("SELECT accountId FROM v2_auth_emails WHERE email = ? COLLATE NOCASE").bind(email).first<{ accountId: number }>();
-      if (!raced || raced.accountId !== challenge.linkAccountId) return failure("email_in_use", "This email belongs to another account", 409);
-      accountId = raced.accountId;
+      const raced = await accountIdForEmail(env.DB, email);
+      if (raced === null || raced !== challenge.linkAccountId) return failure("email_in_use", "This email belongs to another account", 409);
+      accountId = raced;
     }
   } else {
-    accountId = await createEmailAccount(env, email, requestLang(payload?.lang), now);
+    accountId = await createEmailAccount(env.DB, email, requestLang(payload?.lang), now);
   }
   const account = await getUser(env.DB, accountId);
   if (!account || account.blocked) return failure("account_unavailable", "This account is unavailable", 403);

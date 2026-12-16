@@ -35,7 +35,9 @@ export const OPENROUTER_DEFAULT_TRANSLATE_MODEL = "nvidia/nemotron-3-ultra-550b-
 // [2026-10-02] A text fallback inside the tier: the :free roster churns (it has already lost every
 // model once), so one 404 no longer drops the whole OpenRouter tier. OPENROUTER_FALLBACK_MODELS
 // overrides.
-const OPENROUTER_DEFAULT_FALLBACK_MODELS = ["nvidia/nemotron-3.5-lightning:free", "google/gemma-4-31b-it:free"];
+// [2026-12-16] The paid fallback provider was removed (HTTP 402); z-ai/glm-5.3:free is the last text
+// fallback, to keep some depth in a free-only chain.
+const OPENROUTER_DEFAULT_FALLBACK_MODELS = ["nvidia/nemotron-3.5-lightning:free", "google/gemma-4-31b-it:free", "z-ai/glm-5.3:free"];
 /** Vision models tried after the default vision model. An explicit OPENROUTER_VISION_MODEL is used alone. */
 const OPENROUTER_DEFAULT_VISION_FALLBACK_MODELS = ["google/gemma-4-31b-it:free"];
 

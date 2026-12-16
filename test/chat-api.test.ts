@@ -107,3 +107,13 @@ test("chat: the ping goes through the outbox - a rate-limited ping is queued, th
     assert.equal(ping?.status, "pending", "queued for the retry sweep instead of vanishing");
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("chat: a body of the wrong shape is a 400 validation_error, not a 500 or a silent drop", async () => {
+  const db = newDb();
+  await pair(db);
+  for (const body of [{ text: 5 }, { with: 10 }, [], null, "hi"]) {
+    const res = await call(db, 20, "POST", "/api/chat", body);
+    assert.equal(res.status, 400, JSON.stringify(body));
+    assert.equal(((await res.json()) as { code: string }).code, "validation_error");
+  }
+});

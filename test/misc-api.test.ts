@@ -182,3 +182,29 @@ test("handleBoardsApi: opted in with no friends returns a friends block with cou
   assert.equal(body.optedIn, true);
   assert.equal(body.friends.count, 0);
 });
+
+// ADR-0019: a known age under 16 keeps someone off the public (global) boards, while the friends
+// board (the referral circle) still shows them. Unknown age = no restriction.
+test("handleBoardsApi: under-16 competitors are hidden from the global boards, not from friends", async () => {
+  const db = newDb();
+  const today = new Date().toISOString().slice(0, 10);
+  const ex = [{ name: "Bench", setsDone: [{ reps: 8, weight: 50 }], skipped: false }] as unknown as WorkoutLogDoc["exercises"];
+  for (const [id, name, age] of [[1, "Adult", 30], [2, "Teen", 14], [3, "Unknown", undefined]] as const) {
+    const u = (await getOrCreateUser(db, id, id, "en", name)) as unknown as UserDoc;
+    await updateUser(db, id, {
+      competeOptIn: true,
+      alias: name,
+      profile: { ...u.profile, ...(age ? { age } : {}), ...(id === 2 ? { referredBy: 1 } : {}) },
+    });
+    await upsertWorkoutLog(db, id, today, 1, ex, true);
+  }
+  type Board = { rank: number; total: number; top: { name: string }[] };
+  type Body = { total: Board; friends: { count: number; total: Board } };
+  const adult = (await (await call(handleBoardsApi, db, 1, "GET", "/api/boards")).json()) as Body;
+  assert.deepEqual(adult.total.top.map((e) => e.name).sort(), ["Adult", "Unknown"]);
+  assert.equal(adult.total.total, 2);
+  assert.deepEqual(adult.friends.total.top.map((e) => e.name).sort(), ["Adult", "Teen"], "the friend circle still sees the teen");
+  const teen = (await (await call(handleBoardsApi, db, 2, "GET", "/api/boards")).json()) as Body;
+  assert.equal(teen.total.rank, 0, "no global rank for an under-16");
+  assert.ok(teen.friends.total.rank > 0, "a rank among friends");
+});

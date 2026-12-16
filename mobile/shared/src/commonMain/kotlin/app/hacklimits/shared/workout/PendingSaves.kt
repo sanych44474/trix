@@ -11,6 +11,7 @@ import app.hacklimits.shared.data.SaveWorkoutRequest
 import app.hacklimits.shared.data.SessionStore
 import app.hacklimits.shared.data.SyncOperation
 import app.hacklimits.shared.data.WorkoutApi
+import app.hacklimits.shared.workout.logic.SyncOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +35,8 @@ class PendingSaves(
     private val progressApi: ProgressApi,
     private val sessions: SessionStore,
     private val scheduler: OfflineSyncScheduler,
+    /** Each row sent, or parked as needs_attention: counted as save outcomes (WorkoutModule). */
+    private val onOutcome: (SyncOperation, SyncOutcome) -> Unit = { _, _ -> },
 ) {
     @Serializable
     data class Pending(val key: String, val request: SaveWorkoutRequest)
@@ -187,6 +190,7 @@ class PendingSaves(
                     else -> Unit
                 }
                 offline.markSynced(operation)
+                onOutcome(operation, SyncOutcome.SENT)
                 sent++
             } catch (e: CancellationException) {
                 throw e
@@ -201,6 +205,7 @@ class PendingSaves(
                 val giveUp = retry && operation.retryCount + 1 >= MAX_SYNC_ATTEMPTS
                 offline.markFailed(operation, retry && !giveUp, e.code)
                 if (retry && !giveUp) return@withLock FlushResult(sent, shouldRetry = true)
+                onOutcome(operation, SyncOutcome.PARKED)
             } catch (_: IOException) {
                 // No network: never counted toward the cap. A save made offline must wait for the
                 // network however long that takes, not be parked after ten tries in a basement.
@@ -211,6 +216,7 @@ class PendingSaves(
                 val giveUp = operation.retryCount + 1 >= MAX_SYNC_ATTEMPTS
                 offline.markFailed(operation, retryable = !giveUp, error = e::class.simpleName ?: "error")
                 if (!giveUp) return@withLock FlushResult(sent, shouldRetry = true)
+                onOutcome(operation, SyncOutcome.PARKED)
             }
         }
         FlushResult(sent, shouldRetry = false)

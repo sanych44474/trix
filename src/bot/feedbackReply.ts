@@ -5,7 +5,7 @@ import { type MyContext, reply, setMode } from "../adapters/telegram/context";
 import { menuBtn } from "../adapters/telegram/keyboards";
 import { switchMode } from "../domain/session";
 import { replyToFeedback } from "../features/feedback/replyFeedback";
-import { isOwner } from "../features/owner/ownerAccess";
+import { isOwner } from "./ownerAccess";
 import { t } from "../locales/i18n";
 
 export async function onFeedbackReplyButton(ctx: MyContext, rest: string) {

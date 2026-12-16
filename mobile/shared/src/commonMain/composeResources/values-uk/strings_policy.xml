@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="policy_title">Твої дані — твої правила</string>
+    <string name="policy_body">Перед початком: прочитай, як Hack Limits збирає й використовує твої дані, і прийми політику конфіденційності, щоб продовжити.</string>
+    <string name="policy_body_updated">Ми оновили політику конфіденційності. Прочитай, що змінилося, і прийми її, щоб продовжити.</string>
+    <string name="policy_accept">Прийняти</string>
+    <string name="policy_read">Читати політику</string>
+</resources>

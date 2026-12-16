@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Logger: the same set of the last session under each row, and the save indicator. -->
+    <string name="wk_last_hint">Last: %1$s</string>
+    <string name="wk_save_state_queued">Waiting for connection — saved on this phone</string>
+    <string name="wk_save_state_attention">Needs attention: not saved</string>
+    <string name="wk_save_retry_btn">Retry</string>
+</resources>

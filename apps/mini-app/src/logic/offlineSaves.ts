@@ -83,7 +83,7 @@ const removeKey = (store: Store, key: string) => writeQueue(store, readQueue(sto
  * take the full request timeout on gym signal; a save queued meanwhile used to be erased when the
  * flush wrote its start-of-run snapshot back, after the logger had already said "saved".
  */
-export async function flushQueue(store: Store, send: (q: QueuedSave) => Promise<void>): Promise<FlushResult> {
+export async function flushQueue(store: Store, send: (q: QueuedSave) => Promise<void>, report?: (q: QueuedSave, outcome: "sent" | "dropped") => void): Promise<FlushResult> {
   let sent = 0, dropped = 0;
   const tried = new Set<string>();
   for (;;) {
@@ -96,9 +96,10 @@ export async function flushQueue(store: Store, send: (q: QueuedSave) => Promise<
       await send(q);
       sent++;
       removeKey(store, q.key);
+      report?.(q, "sent");
     } catch (err) {
       if (isNetworkError(err)) break;
-      if (!shouldRetry(err)) { dropped++; removeKey(store, q.key); }
+      if (!shouldRetry(err)) { dropped++; removeKey(store, q.key); report?.(q, "dropped"); }
     }
   }
   return { sent, dropped, remaining: readQueue(store).length };

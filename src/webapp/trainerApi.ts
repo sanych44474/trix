@@ -25,11 +25,13 @@ import { trainerReportData } from "../features/trainer/trainer";
 import { botDeepLink } from "../notify/links";
 import { logInfo } from "../log";
 import { adaptPlan } from "../domain/planAdapt";
-import { escapeHtml, t } from "../locales/i18n";
+import { cleanAi, escapeHtml, t } from "../locales/i18n";
 import { nudgeOnboarding } from "../features/onboarding/nudge";
 import { miniAppUser } from "./auth";
 import { buildClientCardPayload } from "./clientCard";
-import { readJsonBody } from "./validate";
+import { toView } from "./planApi";
+import { trainerClientCard, trainerClientDraft, trainerClientFlag, trainerClientNoBody, trainerClientNote, trainerShareAssign, trainerShareTemplate, trainerSharePlan, trainerTemplates, trainerText } from "./bodySchemas";
+import { readBody } from "./validate";
 import type { BankPlan, Env, UserDoc } from "../types";
 import { apiFailure } from "./apiError";
 import { typedFailure } from "./failure";
@@ -37,6 +39,7 @@ import { loadClientSnapshot } from "../features/trainer/clientSnapshot";
 
 const ROUTE = /^\/api\/trainer\/client\/(\d+)\/(card|note|flag|photo-request|interview-nudge|draft)$/;
 const ANSWER_ROUTE = /^\/api\/trainer\/question\/(\d+)\/answer$/;
+const TEMPLATE_ROUTE = /^\/api\/trainer\/templates\/(\d+)$/;
 const MAX_TEXT = 2000;
 
 /** "" clears (→ null); otherwise a trimmed string capped by validation. undefined = invalid. */
@@ -72,6 +75,24 @@ export async function handleTrainerApi(req: Request, url: URL, env: Env): Promis
     return Response.json({ questions: out }, { headers: { "cache-control": "no-store" } });
   }
 
+  // One template's content, so the trainer sees what a client will get before assigning it. Days
+  // come in the plan view's shape (planApi toView). Scoped to the trainer: another trainer's
+  // template and a missing one are the same 404.
+  const tplMatch = TEMPLATE_ROUTE.exec(url.pathname);
+  if (tplMatch) {
+    if (req.method !== "GET") return typedFailure(405, "validation_error", "method not allowed");
+    const id = Number(tplMatch[1]);
+    const tpl = await getTrainerTemplate(env.DB, user._id, id);
+    if (!tpl) return typedFailure(404, "not_found", "not found");
+    const methodology = cleanAi(tpl.plan.methodology ?? "").trim();
+    return Response.json({
+      id,
+      name: tpl.name,
+      days: toView(tpl.plan.split ?? [], new Map(), user.lang),
+      ...(methodology ? { methodology } : {}),
+    }, { headers: { "cache-control": "no-store" } });
+  }
+
   // Program templates — list / delete / assign (activate for a client).
   if (url.pathname === "/api/trainer/templates") {
     if (req.method === "GET") {
@@ -79,9 +100,9 @@ export async function handleTrainerApi(req: Request, url: URL, env: Env): Promis
       return Response.json({ templates: tpls.map((tp) => ({ id: tp.id, name: tp.name })) }, { headers: { "cache-control": "no-store" } });
     }
     if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
-    const parsedTpl = await readJsonBody(req);
+    const parsedTpl = await readBody(req, trainerTemplates);
     if (!parsedTpl.ok) return parsedTpl.response;
-    const b = parsedTpl.body as Record<string, unknown>;
+    const b = parsedTpl.value;
     const id = Number(b.id);
     if (b.action === "delete") {
       const ok = await deleteTrainerTemplate(env.DB, user._id, id);
@@ -128,10 +149,9 @@ export async function handleTrainerApi(req: Request, url: URL, env: Env): Promis
 
   // Broadcast a message to all of the trainer's clients (composed + confirmed in the app).
   if (req.method === "POST" && url.pathname === "/api/trainer/broadcast") {
-    const parsedBc = await readJsonBody(req);
+    const parsedBc = await readBody(req, trainerText);
     if (!parsedBc.ok) return parsedBc.response;
-    const b = parsedBc.body as Record<string, unknown>;
-    const text = textField(b.text);
+    const text = textField(parsedBc.value.text);
     if (!text) return typedFailure(400, "validation_error", "bad request");
     // A lost-response retry must not message every client a second time.
     const bc = await runIdempotent(env.DB, user._id, req.headers.get("idempotency-key"), async () => {
@@ -176,10 +196,9 @@ export async function handleTrainerApi(req: Request, url: URL, env: Env): Promis
   // template to the library or as a link, publish my own active plan, assign a template to clients.
   if (req.method === "POST" && url.pathname === "/api/trainer/share/template") {
     if (!(await canShareProgramFor(env.DB, user))) return typedFailure(403, "forbidden", "forbidden");
-    const parsedShare = await readJsonBody(req);
+    const parsedShare = await readBody(req, trainerShareTemplate);
     if (!parsedShare.ok) return parsedShare.response;
-    const b = parsedShare.body as Record<string, unknown>;
-    if (b.mode !== "library" && b.mode !== "link") return typedFailure(400, "validation_error", "bad request");
+    const b = parsedShare.value;
     const tpl = await getTrainerTemplate(env.DB, user._id, Number(b.templateId));
     if (!tpl) return typedFailure(404, "not_found", "not found");
     const isPublic = b.mode === "library";
@@ -192,10 +211,9 @@ export async function handleTrainerApi(req: Request, url: URL, env: Env): Promis
 
   if (req.method === "POST" && url.pathname === "/api/trainer/share/plan") {
     if (!(await canShareProgramFor(env.DB, user))) return typedFailure(403, "forbidden", "forbidden");
-    const parsedMine = await readJsonBody(req);
+    const parsedMine = await readBody(req, trainerSharePlan);
     if (!parsedMine.ok) return parsedMine.response;
-    const rawName = (parsedMine.body as Record<string, unknown>).name;
-    const name = typeof rawName === "string" ? rawName.trim().slice(0, 48) : "";
+    const name = parsedMine.value.name.trim().slice(0, 48);
     if (!name) return typedFailure(400, "validation_error", "bad request");
     const plan = await getActivePlan(env.DB, user._id);
     if (!plan || !plan.split.length) return typedFailure(404, "not_found", "not found");
@@ -209,11 +227,11 @@ export async function handleTrainerApi(req: Request, url: URL, env: Env): Promis
 
   if (req.method === "POST" && url.pathname === "/api/trainer/share/assign") {
     if (!(await canShareProgramFor(env.DB, user))) return typedFailure(403, "forbidden", "forbidden");
-    const parsedAssign = await readJsonBody(req);
+    const parsedAssign = await readBody(req, trainerShareAssign);
     if (!parsedAssign.ok) return parsedAssign.response;
-    const b = parsedAssign.body as Record<string, unknown>;
-    const ids = Array.isArray(b.clientIds) ? b.clientIds.map(Number) : [];
-    if (!ids.length || !ids.every((n) => Number.isInteger(n) && n > 0)) return typedFailure(400, "validation_error", "bad request");
+    const b = parsedAssign.value;
+    const ids = b.clientIds;
+    if (!ids.length) return typedFailure(400, "validation_error", "bad request");
     const tpl = await getTrainerTemplate(env.DB, user._id, Number(b.templateId));
     if (!tpl) return typedFailure(404, "not_found", "not found");
     // Only the trainer's own active clients, as the bot's selection does.
@@ -249,10 +267,9 @@ export async function handleTrainerApi(req: Request, url: URL, env: Env): Promis
     const qid = Number(am[1]);
     const q = await getQuestion(env.DB, qid);
     if (!q || q.trainerId !== user._id) return typedFailure(404, "not_found", "not found");
-    const parsedAns = await readJsonBody(req);
+    const parsedAns = await readBody(req, trainerText);
     if (!parsedAns.ok) return parsedAns.response;
-    const body = parsedAns.body as Record<string, unknown>;
-    const text = textField(body.text);
+    const text = textField(parsedAns.value.text);
     if (!text) return typedFailure(400, "validation_error", "bad request");
     // The question's own status doesn't gate a re-answer (a trainer might legitimately amend),
     // so a lost-response retry must not double-message the client -- idempotency key only.
@@ -291,9 +308,11 @@ export async function handleTrainerApi(req: Request, url: URL, env: Env): Promis
   }
   if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
 
-  const parsedCard = await readJsonBody(req);
+  const cardSchema =
+    action === "card" ? trainerClientCard : action === "note" ? trainerClientNote : action === "flag" ? trainerClientFlag : action === "draft" ? trainerClientDraft : trainerClientNoBody;
+  const parsedCard = await readBody(req, cardSchema);
   if (!parsedCard.ok) return parsedCard.response;
-  const body = parsedCard.body as Record<string, unknown>;
+  const body: Record<string, unknown> = parsedCard.value;
 
   try {
     if (action === "card") {

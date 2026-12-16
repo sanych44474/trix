@@ -10,7 +10,7 @@ import { triageFeedbackCategory } from "../features/feedback/triageFeedback";
 import { clearInactiveAsk, getUser, listInactive, updateUser } from "../adapters/d1/v2Users";
 import { localParts } from "../domain/localTime";
 import { escapeHtml, t } from "../locales/i18n";
-import { isOwner } from "../features/owner/ownerAccess";
+import { isOwner } from "./ownerAccess";
 import { INACTIVE_DAYS, cleanupEligible, listCleanupCandidates, purgeCleanupCandidates, purgeUser } from "../features/owner/inactiveCleanup";
 import { type MyContext, HTML, reply, setMode } from "../adapters/telegram/context";
 import { menuBtn } from "../adapters/telegram/keyboards";

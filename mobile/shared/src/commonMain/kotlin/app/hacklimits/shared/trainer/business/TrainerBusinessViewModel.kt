@@ -3,6 +3,8 @@ package app.hacklimits.shared.trainer.business
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.hacklimits.shared.data.ApiException
+import app.hacklimits.shared.telemetry.Telemetry
+import app.hacklimits.shared.trainertools.TEMPLATE_ASSIGN_DONE
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -14,7 +16,7 @@ import kotlin.uuid.Uuid
  * Trainer business: profile, sessions, finance, plan templates and broadcast. One view model for
  * all five sections so a client list fetched for one section is reused by the others.
  */
-class TrainerBusinessViewModel(private val api: TrainerBusinessApi) : ViewModel() {
+class TrainerBusinessViewModel(private val api: TrainerBusinessApi, private val telemetry: Telemetry) : ViewModel() {
     enum class Section { PROFILE, SESSIONS, FINANCE, TEMPLATES, BROADCAST }
 
     /** Confirmations shown in the live region. [BROADCAST_SENT] carries a recipient count. */
@@ -104,6 +106,7 @@ class TrainerBusinessViewModel(private val api: TrainerBusinessApi) : ViewModel(
 
     fun assignTemplate(templateId: Int, clientId: Int) = write(Notice.TEMPLATE_ASSIGNED) {
         api.templateAction(TemplateAction("assign", id = templateId, clientId = clientId), key())
+        telemetry.track(TEMPLATE_ASSIGN_DONE)
         0
     }
 

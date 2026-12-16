@@ -101,4 +101,29 @@ class TrainerToolsApiTest {
         assertEquals(4, report.rows[0].events.workouts)
         assertTrue(report.rows[1].botBlocked)
     }
+
+    @Test
+    fun aTemplatePreviewParsesDaysExercisesAndNotes() = runTest {
+        var path = ""
+        val api = tools { request ->
+            path = request.url.encodedPath
+            respond(
+                """{"data":{"id":7,"name":"Upper/Lower","days":[{"weekday":1,"name":"Monday","muscleGroup":"Push","exercises":[{"index":0,"name":"Bench Press","sets":"3x8-10","startWeight":"60 kg","metric":"reps","note":"Pause"}]}],"methodology":"Add reps, then weight."},"meta":{"version":2}}""",
+                HttpStatusCode.OK, json,
+            )
+        }
+        val preview = api.template(7)
+        assertEquals("/api/v2/trainer/templates/7", path)
+        assertEquals("Upper/Lower", preview.name)
+        assertEquals("Push", preview.days.single().muscleGroup)
+        assertEquals("3x8-10", preview.days.single().exercises.single().sets)
+        assertEquals("Pause", preview.days.single().exercises.single().note)
+        assertEquals("Add reps, then weight.", preview.methodology)
+    }
+
+    @Test
+    fun anotherTrainersTemplateIsNotFound() = runTest {
+        val api = tools { respond("""{"error":{"code":"not_found","message":"not found"}}""", HttpStatusCode.NotFound, json) }
+        assertEquals("not_found", assertFailsWith<ApiException> { api.template(99) }.code)
+    }
 }

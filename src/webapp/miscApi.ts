@@ -19,7 +19,7 @@ import {
 import { addProgressPhoto, addStoredProgressPhoto, createInjury, getProgressPhoto, listActiveInjuries, stepLogsSince, waterLogsSince } from "../adapters/d1/v2Tracking";
 import { getUser, updateUser } from "../adapters/d1/v2Users";
 import { nutritionLogsSince } from "../adapters/d1/v2Nutrition";
-import { computeBoards } from "../features/gamification/boards";
+import { computeBoards, publicBoards } from "../features/gamification/boards";
 import { CHALLENGES, challengeByCode, challengeCurrent, challengeStatus, challengeWindow, challengeWindowCounts, resolveWaterGoal, seasonalChallenge, seasonMilestones } from "../domain/challenges";
 import { challengeTitleText } from "../render/telegramText";
 import { checkAfterDate } from "../domain/injury";
@@ -32,7 +32,8 @@ import { MAX_PHOTO_BYTES, hasTelegramChat, sniffImage } from "../domain/delivery
 import { miniAppUser } from "./auth";
 import { cachePhoto, deleteStoredPhotos, getCachedPhoto, getStoredPhoto, storePhoto } from "../adapters/r2/photoStorage";
 import { logError, logInfo } from "../log";
-import { MULTIPART_OVERHEAD_BYTES, object, oneOf, readJsonBody, readMultipartBody, str, validateBody } from "./validate";
+import { appEvents, clientError, codeBody } from "./bodySchemas";
+import { MULTIPART_OVERHEAD_BYTES, object, oneOf, readBody, readJsonBody, readMultipartBody, validateBody } from "./validate";
 import type { Env, UserDoc } from "../types";
 import { typedFailure } from "./failure";
 
@@ -95,7 +96,7 @@ export async function handleChallengesApi(req: Request, url: URL, env: Env): Pro
   if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
   const parsed = await readJsonBody(req);
   if (!parsed.ok) return parsed.response;
-  const v = validateBody(parsed.body, object({ code: str({ max: 60 }) }));
+  const v = validateBody(parsed.body, codeBody);
   if (!v.ok) return v.response;
   const tpl = challengeByCode(v.value.code);
   if (!tpl) return typedFailure(400, "validation_error", "bad request");
@@ -148,14 +149,12 @@ export async function handleClientErrorApi(req: Request, url: URL, env: Env): Pr
   if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
   const user = await miniAppUser(req, url, env);
   if (!user) return typedFailure(401, "unauthorized", "unauthorized");
-  // Deliberately not run through the shared schema validator beyond the size cap: this endpoint's
-  // whole job is reporting that something already went wrong client-side, so it stays maximally
-  // tolerant of odd/partial metadata (source/line) rather than risk rejecting the very report a
-  // broken client is trying to send.
-  const parsed = await readJsonBody(req);
+  // Only `message` is required; source/line/surface stay tolerant (see clientError): this endpoint
+  // reports that something already broke client-side and must not reject an odd-but-useful report.
+  const parsed = await readBody(req, clientError);
   if (!parsed.ok) return parsed.response;
-  const body = parsed.body as { message?: unknown; source?: unknown; line?: unknown; surface?: unknown };
-  const message = typeof body.message === "string" ? body.message.trim().slice(0, 160) : "";
+  const body = parsed.value;
+  const message = body.message.trim().slice(0, 160);
   if (!message) return typedFailure(400, "validation_error", "bad request");
   const where = typeof body.source === "string" && body.source ? ` @ ${body.source.slice(-40)}:${Number(body.line) || 0}` : "";
   await recordError(env.DB, { userId: user._id, kind: body.surface === "native" ? "native" : "webapp", errorType: body.surface === "native" ? "client_native" : "client_js", message: `${message}${where}` }).catch(() => {});
@@ -170,10 +169,9 @@ export async function handleAppEventApi(req: Request, url: URL, env: Env): Promi
   if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
   const user = await miniAppUser(req, url, env);
   if (!user) return typedFailure(401, "unauthorized", "unauthorized");
-  const parsed = await readJsonBody(req);
+  const parsed = await readBody(req, appEvents);
   if (!parsed.ok) return parsed.response;
-  const raw = (parsed.body as { events?: unknown }).events;
-  const events = (Array.isArray(raw) ? raw : []).filter((e): e is string => typeof e === "string" && APP_EVENT_RE.test(e)).slice(0, 10);
+  const events = parsed.value.events.filter((e): e is string => typeof e === "string" && APP_EVENT_RE.test(e)).slice(0, 10);
   if (!events.length) return typedFailure(400, "validation_error", "bad request");
   const { date } = localParts(user.profile.timezone);
   await bumpEvents(env.DB, user._id, events, date).catch(() => {});
@@ -305,7 +303,8 @@ export async function handleBoardsApi(req: Request, url: URL, env: Env): Promise
   if (cached) {
     try {
       const c = JSON.parse(cached) as { computedAt: string; boards: Awaited<ReturnType<typeof computeBoards>> };
-      if (Date.parse(c.computedAt) > Date.now() - 2 * 3_600_000) boards = c.boards;
+      // A blob from before the under-16 rule has no `hidden` list: treat it as stale (ADR-0019).
+      if (Date.parse(c.computedAt) > Date.now() - 2 * 3_600_000 && Array.isArray(c.boards.hidden)) boards = c.boards;
     } catch { /* fall through to live compute */ }
   }
   if (!boards) boards = await computeBoards(env.DB, user.profile.timezone);
@@ -337,15 +336,17 @@ export async function handleBoardsApi(req: Request, url: URL, env: Env): Promise
         recentPrs: one(scope(boards.recentPrs)),
       }
     : { count: 0 };
+  // The global boards leave out under-16s (ADR-0019); the friends block above keeps them.
+  const pub = publicBoards(boards);
   return Response.json(
     {
       optedIn: true,
-      consistency: one(boards.consistency),
-      improved: one(boards.improved),
-      relative: one(boards.relative),
-      total: one(boards.total),
-      streak: one(boards.streak),
-      recentPrs: one(boards.recentPrs),
+      consistency: one(pub.consistency),
+      improved: one(pub.improved),
+      relative: one(pub.relative),
+      total: one(pub.total),
+      streak: one(pub.streak),
+      recentPrs: one(pub.recentPrs),
       friends: friendsBlock,
     },
     { headers: { "cache-control": "no-store" } },

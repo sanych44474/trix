@@ -1,5 +1,6 @@
 package app.hacklimits.shared.data
 
+import app.hacklimits.shared.account.PolicyStatus
 import app.hacklimits.shared.account.ReleaseItem
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -7,6 +8,9 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -39,13 +43,15 @@ data class Dashboard(
         @Serializable data class Point(val date: String, val kg: Double)
     }
 
-    /** `profileGaps` is absent before onboarding (the fine-tune card's input). */
+    /** `profileGaps` is absent before onboarding (the fine-tune card's input). `policy` is absent on an
+     * older server, and then nothing is asked (account/PrivacyPolicy.kt). */
     @Serializable data class Viewer(
         val id: Long,
         val role: String,
         val onboarded: Boolean,
         val planPending: Boolean = false,
         val profileGaps: List<String> = emptyList(),
+        val policy: PolicyStatus? = null,
     )
 
     @Serializable data class Calendar(
@@ -135,8 +141,22 @@ data class WeekCardStats(
 )
 
 class DashboardApi(private val api: ApiClient) {
+    private val _policy = MutableStateFlow<PolicyStatus?>(null)
+
+    /** `viewer.policy` from the last dashboard the SERVER sent (never a cached copy), for the privacy
+     * gate (account/PrivacyPolicy.kt). Fed by the loads the app already makes: no request of its own. */
+    val policy: StateFlow<PolicyStatus?> = _policy.asStateFlow()
+
     suspend fun load(): Dashboard =
-        api.unwrap<Dashboard>(api.http.get("api/v2/dashboard") { api.authorize(this) }).also { api.adoptAccountId(it.viewer.id) }
+        api.unwrap<Dashboard>(api.http.get("api/v2/dashboard") { api.authorize(this) }).also {
+            api.adoptAccountId(it.viewer.id)
+            _policy.value = it.viewer.policy
+        }
+
+    /** The accept reply's status, so the gate closes without another load. */
+    fun policyChanged(policy: PolicyStatus) {
+        _policy.value = policy
+    }
 
     suspend fun weekCard(): WeekCardResponse = api.unwrap(api.http.get("api/v2/weekcard") { api.authorize(this) })
 

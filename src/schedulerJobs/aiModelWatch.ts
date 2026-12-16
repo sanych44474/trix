@@ -11,10 +11,9 @@ import { runOncePer } from "./runOncePer";
 import { geminiFallbackModels } from "../ai/gemini";
 import { GROQ_DEFAULT_MODEL } from "../ai/groq";
 import { OPENROUTER_DEFAULT_TRANSLATE_MODEL, openrouterTextModels, openrouterVisionModels } from "../ai/openrouter";
-import { ollamaModels } from "../ai/ollama";
 import { splitKeys } from "../ai/errors";
 
-export type Provider = "gemini" | "groq" | "openrouter" | "ollama";
+export type Provider = "gemini" | "groq" | "openrouter";
 const WEEK_MS = 7 * 86_400_000;
 const STATE_KEY = "last_ai_model_check";
 const list = (s: string | undefined) => (s ?? "").split(",").map((m) => m.trim()).filter(Boolean);
@@ -25,7 +24,6 @@ export function configuredModels(env: Env): Partial<Record<Provider, string[]>> 
   if (env.GEMINI_API_KEY) out.gemini = geminiFallbackModels(env);
   if (env.GROQ_API_KEY) out.groq = [...new Set([env.GROQ_MODEL || GROQ_DEFAULT_MODEL, ...list(env.GROQ_FALLBACK_MODELS), ...list(env.GROQ_VISION_MODEL)])];
   if (env.OPENROUTER_API_KEY) out.openrouter = [...new Set([...openrouterTextModels(env), ...openrouterVisionModels(env), env.OPENROUTER_TRANSLATE_MODEL || OPENROUTER_DEFAULT_TRANSLATE_MODEL])];
-  if (env.OLLAMA_API_KEY) out.ollama = ollamaModels(env);
   return out;
 }
 
@@ -51,12 +49,10 @@ function catalogRequest(provider: Provider, key: string): Promise<string[]> {
       return ids("https://api.groq.com/openai/v1/models", { Authorization: `Bearer ${key}` }, dataIds);
     case "openrouter":
       return ids("https://openrouter.ai/api/v1/models", {}, dataIds);
-    case "ollama":
-      return ids("https://ollama.com/v1/models", { Authorization: `Bearer ${key}` }, dataIds);
   }
 }
 
-const KEY_VAR: Record<Provider, keyof Env> = { gemini: "GEMINI_API_KEY", groq: "GROQ_API_KEY", openrouter: "OPENROUTER_API_KEY", ollama: "OLLAMA_API_KEY" };
+const KEY_VAR: Record<Provider, keyof Env> = { gemini: "GEMINI_API_KEY", groq: "GROQ_API_KEY", openrouter: "OPENROUTER_API_KEY" };
 
 /** The provider's model list. A key var may hold several comma-separated keys (rotation, see
  * splitKeys); sending the raw list as one key is rejected, so each key is tried in turn. */

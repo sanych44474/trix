@@ -7,7 +7,8 @@
 // moving Monday to Tuesday the reminder still came on Monday (and so did the Today workout, which
 // reads the plan) while Fuel showed rest-day macros on Monday and training macros on Tuesday.
 // The plan wins because it is what the person is actually shown to train.
-import type { NutritionTargets, Weekday } from "../types";
+import type { NutritionTargets, UserProfile, Weekday } from "../types";
+import { shownTargets } from "./mealplan";
 
 interface DaysInput {
   profile: { trainingWeekdays?: number[] };
@@ -25,11 +26,13 @@ export function isTrainingDay(input: DaysInput, weekday: number): boolean {
   return trainingWeekdaysOf(input).includes(weekday as Weekday);
 }
 
-/** The day's macro targets: the plan's rest-day set on a rest day when it has one, else the user's. */
+/** The day's macro targets: the plan's rest-day set on a rest day when it has one, else the user's.
+ *  Under 16 neither is below maintenance (mealplan.ts shownTargets, ADR-0019). */
 export function dayTargets(
-  input: DaysInput & { plan?: { split?: Array<{ weekday: number }>; restDayNutrition?: NutritionTargets } | null; nutrition?: NutritionTargets | null },
+  input: DaysInput & { profile: UserProfile; plan?: { split?: Array<{ weekday: number }>; restDayNutrition?: NutritionTargets } | null; nutrition?: NutritionTargets | null },
   weekday: number,
 ): { targets: NutritionTargets | null; isRestDay: boolean } {
   const isRestDay = !isTrainingDay(input, weekday) && !!input.plan?.restDayNutrition;
-  return { targets: (isRestDay ? input.plan?.restDayNutrition : undefined) ?? input.nutrition ?? null, isRestDay };
+  const shown = shownTargets(input.profile, input.nutrition, input.plan?.restDayNutrition);
+  return { targets: (isRestDay ? shown.restTargets : undefined) ?? shown.targets ?? null, isRestDay };
 }

@@ -1,0 +1,55 @@
+name: Uptime
+
+# Independent external probe of the production Worker, every 15 minutes. It does not depend on the
+# Worker, the Telegram bot or Cloudflare alerting: a failed scheduled run emails the repository
+# owner through GitHub notifications. Each endpoint is tried 3 times, 20 s apart, so one blip does
+# not page anyone. Needs the repository variable WORKER_URL (no secrets).
+# Note: GitHub disables scheduled workflows after 60 days without repository activity.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: uptime
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: Probe /health and /health/db
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Probe production Worker
+        env:
+          WORKER_URL: ${{ vars.WORKER_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${WORKER_URL}" ]; then
+            echo "::error::WORKER_URL repository variable is not set"
+            exit 1
+          fi
+          base="${WORKER_URL%/}"
+          body="$RUNNER_TEMP/probe.json"
+          failed=0
+          for path in /health /health/db; do
+            ok=0
+            for attempt in 1 2 3; do
+              code=$(curl -sS -m 15 -o "$body" -w '%{http_code}' "${base}${path}" || echo 000)
+              # /health answers plain text "trix bot up"; only /health/db returns JSON with ok.
+              if [ "$code" = "200" ] && { [ "$path" = "/health" ] || jq -e '.ok == true' "$body" >/dev/null 2>&1; }; then
+                echo "${path}: ok (attempt ${attempt})"
+                ok=1
+                break
+              fi
+              echo "${path}: attempt ${attempt} failed (HTTP ${code})"
+              if [ "$attempt" -lt 3 ]; then sleep 20; fi
+            done
+            if [ "$ok" != "1" ]; then
+              echo "::error::${path} failed 3 attempts"
+              failed=1
+            fi
+          done
+          exit "$failed"

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { assemblePayload, isoDaysBefore, isoWeekdayOf } from "../src/domain/dashboardPayload";
+import { maintenanceCalories, restDayTargetsFor } from "../src/domain/mealplan";
 import type { BodyLogDoc, NutritionLogDoc, StrengthRecordDoc, UserDoc, WorkoutLogDoc } from "../src/types";
 
 // 2026-07-01 is a Wednesday (ISO weekday 3).
@@ -104,6 +105,22 @@ test("macros: 7 day sums with training flags and targets passthrough", () => {
   assert.equal(tue.training, false); // Tue not in [Mon, Wed]
   assert.equal(p.macros.days.find((d) => d.date === TODAY)!.training, true); // Wed
   assert.equal(p.macros.targets?.calories, 2200);
+});
+
+// Targets saved before the under-16 rule (or by any older path) are shown at maintenance at least,
+// and the rest day follows the shown day (ADR-0019).
+test("macros: stored targets below maintenance are shown at maintenance under 16", () => {
+  const plan = { split: [], restDayNutrition: { calories: 1500, protein: 160, fats: 70, carbs: 100 } } as never;
+  const low = { ...user({ age: 14, weightKg: 60, heightCm: 168, sex: "male" }), nutrition: { calories: 1700, protein: 160, fats: 70, carbs: 120 } };
+  const p = assemblePayload(low, TODAY, { ...empty, plan });
+  const m = maintenanceCalories(low.profile);
+  assert.ok(m > 1700);
+  assert.equal(p.macros.targets?.calories, m);
+  assert.deepEqual(p.macros.restTargets, restDayTargetsFor(low.profile, p.macros.targets!));
+  assert.ok(p.macros.restTargets!.calories >= m, "the rest day is not below maintenance either");
+  const adult = assemblePayload({ ...low, profile: { ...low.profile, age: 30 } }, TODAY, { ...empty, plan });
+  assert.equal(adult.macros.targets?.calories, 1700);
+  assert.equal(adult.macros.restTargets?.calories, 1500);
 });
 
 test("weight: points + goal projection passthrough", () => {

@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.hacklimits.shared.resources.Res
 import app.hacklimits.shared.resources.wk_cancel_btn
@@ -63,6 +64,7 @@ import app.hacklimits.shared.resources.wk_focus_next
 import app.hacklimits.shared.resources.wk_focus_note_label
 import app.hacklimits.shared.resources.wk_focus_prev
 import app.hacklimits.shared.resources.wk_hint_weight_warn
+import app.hacklimits.shared.resources.wk_last_hint
 import app.hacklimits.shared.resources.wk_measured_effort
 import app.hacklimits.shared.resources.wk_ph_kg
 import app.hacklimits.shared.resources.wk_ph_m
@@ -98,6 +100,8 @@ import app.hacklimits.shared.workout.RowDraft
 import app.hacklimits.shared.muscles.ExerciseMuscles
 import app.hacklimits.shared.muscles.classify
 import app.hacklimits.shared.workout.logic.Slug
+import app.hacklimits.shared.workout.logic.LastSetUnits
+import app.hacklimits.shared.workout.logic.lastSetHints
 import app.hacklimits.shared.workout.logic.LoggerExercise
 import app.hacklimits.shared.workout.logic.LoggerSet
 import app.hacklimits.shared.workout.logic.startsRest
@@ -197,6 +201,12 @@ fun FocusView(vm: LoggerViewModel, s: LoggerUi, at: Int) {
         "meters" -> stringResource(Res.string.wk_ph_m)
         else -> ""
     }
+    // The same set of the last session, under each row, without tapping "Repeat last".
+    val lastHints = lastSetHints(
+        ex,
+        rows,
+        LastSetUnits(kg = stringResource(Res.string.wk_ph_kg), sec = stringResource(Res.string.wk_ph_sec), m = stringResource(Res.string.wk_ph_m), bw = "BW"),
+    )
     val targetLine = ex.planSets?.let { plan ->
         val weight = ex.planWeight?.takeIf { it.isNotBlank() && it != "—" }
         if (weight != null) "$plan · $weight" else plan
@@ -282,6 +292,7 @@ fun FocusView(vm: LoggerViewModel, s: LoggerUi, at: Int) {
                             modifier = Modifier.width(48.dp),
                         ) { Text("✓") }
                     }
+                    lastHints[i]?.let { LastSetHint(stringResource(Res.string.wk_last_hint, it)) }
                     val typedKg = if (reps) (draft.text["weight"]?.let(::parseTyped) ?: v.weight) else 0.0
                     ex.weightWarnAbove?.takeIf { typedKg > it }?.let {
                         Text(
@@ -365,6 +376,7 @@ fun FocusView(vm: LoggerViewModel, s: LoggerUi, at: Int) {
                             )
                         }
                     }
+                    lastHints[i]?.let { LastSetHint(stringResource(Res.string.wk_last_hint, it)) }
                 }
             }
         }
@@ -573,4 +585,17 @@ private fun SwapPanel(vm: LoggerViewModel, s: LoggerUi, ex: LoggerExercise) {
         }
         TextButton(onClick = { vm.closeSwap() }) { Text(stringResource(Res.string.wk_cancel_btn)) }
     }
+}
+
+/** "Last: 60 kg × 8" under a set row: small, one line, lined up with the numbers. */
+@Composable
+private fun LastSetHint(text: String) {
+    Text(
+        text,
+        Modifier.padding(start = 36.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }

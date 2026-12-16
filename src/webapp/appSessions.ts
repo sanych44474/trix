@@ -1,5 +1,6 @@
 import { toHex } from "../domain/secrets";
 import type { DB } from "../adapters/d1/shared";
+import { deleteSessionByHash, findSessionByHash, insertSession } from "../adapters/d1/v2Auth";
 
 const SESSION_COOKIE = "__Host-trix_session";
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
@@ -29,9 +30,7 @@ async function sessionTokenHash(token: string): Promise<string> {
 export async function sessionIdentity(db: DB, token: string): Promise<{ accountId: number; method: "email" | "google" | "telegram" } | null> {
   const tokenHash = await sessionTokenHash(token);
   const now = new Date().toISOString();
-  const row = await db.prepare(
-    "SELECT accountId, authMethod FROM v2_auth_sessions WHERE tokenHash = ? AND expiresAt > ?",
-  ).bind(tokenHash, now).first<{ accountId: number; authMethod: "email" | "google" | "telegram" }>();
+  const row = await findSessionByHash(db, tokenHash, now);
   return row ? { accountId: row.accountId, method: row.authMethod } : null;
 }
 
@@ -39,21 +38,20 @@ export async function createSession(db: DB, accountId: number, method: "email" |
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   const token = toHex(bytes);
   const now = new Date();
-  await db.prepare(
-    "INSERT INTO v2_auth_sessions (tokenHash, accountId, authMethod, createdAt, expiresAt) VALUES (?, ?, ?, ?, ?)",
-  ).bind(
+  await insertSession(
+    db,
     await sessionTokenHash(token),
     accountId,
     method,
     now.toISOString(),
     new Date(now.getTime() + SESSION_SECONDS * 1000).toISOString(),
-  ).run();
+  );
   return token;
 }
 
 export async function revokeSession(db: DB, token: string | null): Promise<void> {
   if (!token) return;
-  await db.prepare("DELETE FROM v2_auth_sessions WHERE tokenHash = ?").bind(await sessionTokenHash(token)).run();
+  await deleteSessionByHash(db, await sessionTokenHash(token));
 }
 
 function sessionCookie(token: string): string {

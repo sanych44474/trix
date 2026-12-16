@@ -209,18 +209,18 @@ test("pipeline: a handler crash is a 500 envelope that reaches error_events once
   } finally { restore(); }
 });
 
-test("throttle: the photo upload and the unversioned /api twins take the same per-user limit", async () => {
+test("throttle: the photo upload and settings take the per-user limit, also through the Worker entry", async () => {
   const db = newDb();
   await getOrCreateUser(db, 9305, 9305, "en", "T");
   const l = limiter(() => false);
   const env = envFor(db, { RL_EXPENSIVE: l.binding });
   const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
-  const legacy = (path: string) => worker.fetch(new Request(`https://example.test${path}?debugUser=9305`, { method: "POST", body: "{}" }), env, ctx);
+  const viaWorker = (path: string) => worker.fetch(new Request(`https://example.test${path}?debugUser=9305`, { method: "POST", body: "{}" }), env, ctx);
   const restore = quiet();
   try {
     assert.equal((await call(env, 9305, "POST", "/api/v2/photo", {})).status, 429);
-    assert.equal((await legacy("/api/settings")).status, 429);
-    assert.equal((await legacy("/api/photo")).status, 429);
+    assert.equal((await viaWorker("/api/v2/settings")).status, 429);
+    assert.equal((await viaWorker("/api/v2/photo")).status, 429);
   } finally {
     restore();
   }

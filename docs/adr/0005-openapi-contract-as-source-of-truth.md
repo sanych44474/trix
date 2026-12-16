@@ -61,6 +61,28 @@ concrete override entirely, with no error or warning. The working pattern is `al
 {type: object, properties: {...}, required: [...]}]`, verified against the actual generated output
 before being applied across the whole spec (see the file's own `allOf` usage throughout).
 
+### Addendum: request bodies and the native app are checked against the spec too
+
+The first pass covered responses. Request bodies were still read with casts (`req.json() as X`,
+`parsed.body as Record<string, unknown>`), so a client could send a field the handler never read
+(the Mini App sent `value`, the handler read `name`) and nothing failed.
+
+- Every JSON body in `src/webapp/` goes through a schema from `src/webapp/bodySchemas.ts`, built
+  from the helpers in `validate.ts` (`readBody(req, schema)`, or `readJsonBody` + `validateBody`).
+  A body of the wrong shape is a 400 `validation_error` with the field in `detail`. A schema checks
+  the envelope the spec names; business ranges and per-action rules stay in the handler or its
+  domain validator. A deliberately tolerant field is `anyValue()` / `lenient()` and says why.
+- `test/body-validation.test.ts` is a ratchet: it fails when a webapp file reads a body without a
+  validator. Its `KNOWN` list (the auth routes read by `readAuthJson`) may only shrink.
+- `test/contract-bodies.test.ts` takes every write operation in `openapi.yaml`, builds a minimal
+  body from the spec and requires the handler's schema to accept it and to reject a body missing
+  any required field. A new write route must be registered in `SPEC_BODY_SCHEMAS` or listed with a
+  reason. The spec is read by `scripts/lib/miniYaml.mjs` (no YAML dependency in the repo).
+- The Android DTOs are checked the other way: `npm run gen:contract-fixtures` writes spec-shaped
+  responses (a required-only and a full instance of the key payloads) to
+  `mobile/.../contract/ContractFixturesGenerated.kt`; `ContractDriftTest.kt` decodes each with the
+  app's `AppJson`, and `test/contract-fixtures.test.ts` fails while the committed fixtures are stale.
+
 ## Consequences
 
 - A response shape drifting from what a handler actually returns is now a spec problem to fix in

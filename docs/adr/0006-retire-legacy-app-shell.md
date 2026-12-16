@@ -65,6 +65,15 @@ Since 2026-10-06 every request that reaches these routes logs `legacy_api_hit` (
 which also lands in Analytics Engine. Zero hits through December is the go-ahead; the smoke test
 was moved to `/api/v2/dashboard` so it does not count as traffic.
 
+## Outcome (2026-12-15)
+
+The owner confirmed production logs show no `legacy_api_hit` traffic, so the unversioned routes are
+removed. In `src/index.ts`, any path under `/api/` that is not `/api/v2/` now returns a 404
+`{ error: { code: "not_found", ... } }` envelope (the same shape `/api/v2` uses for an unknown
+route). The legacy dispatch, its rate-limit twin and the `legacy_api_hit` log are gone, and
+`src/webapp/routes.ts` no longer carries `legacyRouteFor` or the per-entry `legacy` match modes.
+The handlers stay: `/api/v2/*` still calls them with the internal `/api/X` pathname.
+
 ## Consequences
 
 - One less place for a `V2_APP_ENABLED`-unaware hardcoded `/app` to silently reappear: the

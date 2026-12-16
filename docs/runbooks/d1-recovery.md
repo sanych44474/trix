@@ -28,7 +28,61 @@ migration files.
 - `backup-d1.mjs --remote` is a manual export to `backups/`. It is a plain SQL file containing
   personal data; the folder is gitignored, but the file is not encrypted and is not copied offsite
   by the script. Protect it as production data.
-- The repository has no configured backup schedule, offsite export destination, RPO, or RTO.
+- Scheduled backup: see "Scheduled backups" below. Proposed objectives, for the owner to
+  confirm: RPO 24 hours (nightly export) and RTO 4 hours (download, decrypt, local check, approved
+  restore). Time Travel gives a finer recovery point inside its window.
+
+## Scheduled backups
+
+- **Schedule:** [`d1-backup.yml`](../../.github/workflows/d1-backup.yml) runs nightly at 02:30 UTC
+  and on manual dispatch.
+- **What it does:** `wrangler d1 export trix --remote` (read-only), gzip, then GnuPG symmetric
+  AES256 encryption with the `BACKUP_PASSPHRASE` secret. Only the `.sql.gz.gpg` file is uploaded as
+  the GitHub Actions artifact `d1-backup-<run id>`, kept 30 days. The repository is public, so a
+  plaintext dump must never be uploaded.
+- **Restore check on every run:** the job decrypts its own encrypted copy, imports it into a local
+  D1 and runs `node scripts/verify-schema.mjs --local`. Production is not touched. A failing run
+  means the backup should not be trusted; GitHub emails the repository owner about failed
+  scheduled runs.
+- **Uptime probe:** [`uptime.yml`](../../.github/workflows/uptime.yml) calls `/health` and
+  `/health/db` every 15 minutes (3 tries, 20 s apart). A failed run emails the owner through
+  GitHub, a channel independent of the Worker and the Telegram bot. GitHub disables scheduled
+  workflows after 60 days without repository activity; re-enable them if that happens.
+
+### Secrets and variables the owner must add
+
+Create the GitHub environment `backup` (no required reviewers; do not reuse `production`, whose
+reviewer would block every nightly run):
+
+<table>
+<tr><td><code>CLOUDFLARE_API_TOKEN</code></td><td>Secret in <code>backup</code>. A token limited to D1 read/export on this account, not the deploy token.</td></tr>
+<tr><td><code>CLOUDFLARE_ACCOUNT_ID</code></td><td>Secret in <code>backup</code>.</td></tr>
+<tr><td><code>D1_DATABASE_ID</code></td><td>Secret in <code>backup</code>, same value as in <code>production</code>.</td></tr>
+<tr><td><code>BACKUP_PASSPHRASE</code></td><td>Secret in <code>backup</code>. A long random passphrase. Also store it in a password manager outside GitHub: without it the backups cannot be read.</td></tr>
+<tr><td><code>WORKER_URL</code></td><td>Variable at repository level (or in <code>backup</code>); used by the config step and by <code>uptime.yml</code>, which can only read repository-level variables.</td></tr>
+</table>
+
+### Download, decrypt and restore
+
+1. Download the artifact `d1-backup-<run id>` from the workflow run page (Actions, D1 backup), or
+   with `gh run download <run id> -n d1-backup-<run id>`.
+2. Decrypt and decompress:
+
+   ```bash
+   gpg --decrypt --output trix.sql.gz trix-d1-<run id>.sql.gz.gpg   # prompts for BACKUP_PASSPHRASE
+   gunzip trix.sql.gz
+   ```
+
+3. Local first: import into a fresh local D1 and check it.
+
+   ```bash
+   npx wrangler d1 execute trix --local --persist-to .wrangler/restore-state --file trix.sql
+   ```
+
+   Then run `node scripts/verify-schema.mjs --local` against the same state (default state
+   directory: omit `--persist-to` in both commands).
+4. Production: only through the approval-gated steps in "Disaster recovery" below. The decrypted
+   file contains personal data; delete it when done.
 
 ### Local SQL import sanity check
 

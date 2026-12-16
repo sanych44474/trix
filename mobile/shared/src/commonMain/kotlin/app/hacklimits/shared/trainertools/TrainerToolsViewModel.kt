@@ -3,6 +3,7 @@ package app.hacklimits.shared.trainertools
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.hacklimits.shared.data.ApiException
+import app.hacklimits.shared.telemetry.Telemetry
 import app.hacklimits.shared.trainer.clients.ClientRow
 import app.hacklimits.shared.trainer.clients.TrainerClientsApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,7 +15,11 @@ import kotlin.uuid.Uuid
 
 /** Program sharing: publish a template (library or link), publish my own plan, assign to clients. */
 @OptIn(ExperimentalUuidApi::class)
-class ProgramSharingViewModel(private val api: TrainerToolsApi, private val clientsApi: TrainerClientsApi) : ViewModel() {
+class ProgramSharingViewModel(
+    private val api: TrainerToolsApi,
+    private val clientsApi: TrainerClientsApi,
+    private val telemetry: Telemetry,
+) : ViewModel() {
     /** What the last action did, for the screen to phrase. */
     sealed interface Done {
         data class Published(val name: String, val link: String?) : Done
@@ -83,6 +88,7 @@ class ProgramSharingViewModel(private val api: TrainerToolsApi, private val clie
         act {
             val r = api.assign(id, picked, Uuid.random().toString())
             _state.update { it.copy(picked = emptySet()) }
+            if (r.assigned > 0) telemetry.track(TEMPLATE_ASSIGN_DONE)
             Done.Assigned(r.assigned, r.total)
         }
     }

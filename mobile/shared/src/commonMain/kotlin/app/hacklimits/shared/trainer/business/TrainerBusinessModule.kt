@@ -7,5 +7,5 @@ import org.koin.dsl.module
 /** Registered by the app's Koin setup; needs ApiClient from the shared module. */
 val trainerBusinessModule: Module = module {
     single { TrainerBusinessApi(get()) }
-    viewModel { TrainerBusinessViewModel(get()) }
+    viewModel { TrainerBusinessViewModel(get(), get()) }
 }

@@ -28,6 +28,7 @@ export async function importWorkoutCsv(db: D1Database, userId: number, lang: Lan
     const existing = await getWorkoutLog(db, userId, day.date);
     if (existing) { skipped++; continue; }
     const notes = [sourceTag, day.notes].filter(Boolean).join(" — ");
+    // An import of past history: writes the log directly, without completeWorkout's PRs, badges or trainer/squad messages.
     await upsertWorkoutLog(db, userId, day.date, isoWeekday(day.date) as Weekday, day.exercises, true, notes);
     imported++;
   }

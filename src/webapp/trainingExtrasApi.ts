@@ -14,6 +14,8 @@ import { strengthStandard } from "../domain/standards";
 import { rebuildPlan, replanRunning } from "../features/plan/planService";
 import { t } from "../locales/i18n";
 import { miniAppUser } from "./auth";
+import { checkinAdaptive, comeback } from "./bodySchemas";
+import { readBody } from "./validate";
 import type { Env, Lang } from "../types";
 
 type TKey = Parameters<typeof t>[1];
@@ -100,13 +102,10 @@ export async function handleTrainingExtrasApi(req: Request, url: URL, env: Env, 
     if (req.method !== "POST") return err(405, "method not allowed");
     if (!pending) return err(409, "conflict");
 
-    let body: { answers?: Record<string, unknown>; decision?: unknown };
-    try {
-      body = (await req.json()) as typeof body;
-    } catch {
-      return err(400, "bad request");
-    }
-    const answers = body.answers && typeof body.answers === "object" ? body.answers : {};
+    const parsedBody = await readBody(req, comeback);
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = parsedBody.value;
+    const answers: Record<string, unknown> = body.answers;
     const clean: Record<string, string> = {};
     for (const s of comebackSteps().filter((x) => x.key !== "decision")) {
       const v = answers[s.key];
@@ -153,13 +152,9 @@ export async function handleTrainingExtrasApi(req: Request, url: URL, env: Env, 
       return json({ pending: user.session.mode === "checkin_adaptive", hasPlan: !!plan && plan.split.length > 0 });
     }
     if (req.method !== "POST") return err(405, "method not allowed");
-    let body: { text?: unknown };
-    try {
-      body = (await req.json()) as typeof body;
-    } catch {
-      return err(400, "bad request");
-    }
-    const text = typeof body.text === "string" ? body.text.trim().slice(0, 1000) : "";
+    const parsedBody = await readBody(req, checkinAdaptive);
+    if (!parsedBody.ok) return parsedBody.response;
+    const text = parsedBody.value.text.trim().slice(0, 1000);
     if (!text) return err(400, "bad request");
     const plan = await getActivePlan(env.DB, user._id);
     if (!plan || !plan.split.length) return err(409, "no_plan");

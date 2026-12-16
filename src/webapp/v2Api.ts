@@ -2,6 +2,8 @@
 // proven handlers while the new contracts and client roll out. This gives us a real
 // second adapter at the seam without duplicating business rules or touching legacy URLs.
 import { profileGaps } from "../domain/profileGaps";
+import { policyStatus } from "../domain/policy";
+import { getPolicyAcceptance } from "../adapters/d1/v2Policy";
 import { BOOKMARK_HEADER, openReadSession } from "../adapters/d1/session";
 import { miniAppUser, shareIdentity } from "./auth";
 import { handlePhotoApi } from "./miscApi";
@@ -189,13 +191,13 @@ async function handleV2ApiInner(req: Request, url: URL, env: Env, ctx: Execution
     if (!user) {
       return Response.json({ error: { code: "unauthorized", message: "Authentication required", retryable: retryableFor("unauthorized") } }, { status: 401 });
     }
-    // Dead-man switch for the cron rides the hottest fetch path (detached, never blocks). The
-    // legacy /api/dashboard branch in index.ts has always done this, but every user is on the v2
-    // client now (V2_APP_ENABLED), so without this the alert could no longer fire at all.
+    // Dead-man switch for the cron rides the hottest fetch path (detached, never blocks). This is
+    // the only place it runs since the unversioned /api/dashboard was removed (ADR-0006).
     ctx.waitUntil(checkCronHeartbeat(env));
     try {
-      const payload = await buildDashboardPayload(env.DB, user);
-      return withMeta({ viewer: { id: user._id, role: user.role, onboarded: user.onboarded, planPending: !user.onboarded && user.session.mode === "plan_pending", ...(user.onboarded ? { profileGaps: profileGaps(user.profile) } : {}) }, ...payload }, req);
+      const [payload, accepted] = await Promise.all([buildDashboardPayload(env.DB, user), getPolicyAcceptance(env.DB, user._id)]);
+      // policy: the apps ask for acceptance while acceptedVersion !== version (ADR-0019).
+      return withMeta({ viewer: { id: user._id, role: user.role, onboarded: user.onboarded, planPending: !user.onboarded && user.session.mode === "plan_pending", ...(user.onboarded ? { profileGaps: profileGaps(user.profile) } : {}), policy: policyStatus(accepted, url.origin) }, ...payload }, req);
     } catch (err) {
       logError("v2_dashboard_failed", err, { userId: user._id });
       // Also the D1 sink, which is what /ownerreport's Errors section and the error-spike alert

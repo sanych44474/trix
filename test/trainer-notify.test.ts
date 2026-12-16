@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { newDb, makeCtx } from "./harness";
 import { getOrCreateUser, getUser } from "../src/adapters/d1/v2Users";
-import { notifyTrainerOfClient } from "../src/features/trainer/trainer";
+import { notifyTrainerOfClient } from "../src/bot/trainerPairing";
 import { nudgeOnboarding } from "../src/features/onboarding/nudge";
 import { t } from "../src/locales/i18n";
 import type { UserDoc } from "../src/types";

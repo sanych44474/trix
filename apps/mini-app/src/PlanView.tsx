@@ -112,7 +112,7 @@ export function PlanView({ lang, clientId = null, onBack, onOpenLibrary, canRebu
     }
   };
 
-  const mutateDay = async (key: string, body: Partial<PlanEditBody>): Promise<boolean> => {
+  const mutateDay = async (key: string, body: Partial<PlanEditBody> & Pick<PlanEditBody, "action">): Promise<boolean> => {
     if (!plan) return false;
     setDayBusy(key); setSaved(null); setActionError(null);
     try {

@@ -398,3 +398,13 @@ export function per100gSystem(): string {
 export function translateFoodsUser(names: string[]): string {
   return `Translate these names:\n${JSON.stringify({ items: names.map((en) => ({ en })) })}`;
 }
+
+// ---------- Over-target recovery tips (Fuel's "I overate") ----------
+
+/** The system prompt for tomorrow's recovery tips after a day over the calorie target. Under 16 the
+ *  model is told not to suggest a deficit (ADR-0019). */
+export function recoverySystem(lang: Lang, ateKcal: number, targetKcal: number, under16: boolean): string {
+  const over = Math.round(ateKcal - targetKcal);
+  const example = under16 ? "protein-first breakfast, more steps, hydration, regular meals" : "protein-first breakfast, more steps, hydration, a normal — not crash — deficit";
+  return `You are a supportive, non-judgmental nutrition coach. Today the athlete ate ${Math.round(ateKcal)} kcal vs a ${Math.round(targetKcal)} kcal target (${over > 0 ? over + " over" : "within target"}). Give a short, encouraging recovery plan for TOMORROW: 2-3 concrete tips (e.g. ${example}). Never shame, never suggest starving or skipping meals.${under16 ? " The athlete is UNDER 16: never suggest a calorie deficit, eating less than the target, or dieting; tomorrow is simply a normal day at the target." : ""} Answer in ${langName(lang)}. Plain text, no markdown, no LaTeX, max 6 short lines.`;
+}

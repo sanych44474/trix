@@ -67,6 +67,33 @@ export function oneOf<T extends readonly string[]>(values: T): FieldSchema<T[num
   };
 }
 
+/** Accepts any JSON value. Use it only for a field whose handler deliberately re-checks the type
+ * itself (tolerant by design) and say why at the call site; it is the one explicit gap in a schema. */
+export function anyValue(): FieldSchema<unknown> {
+  return { parse: (value) => ({ ok: true, value }) };
+}
+
+/** A string or a finite number, kept as sent. For a value the handler stringifies anyway. */
+export function strOrNum(opts: { max?: number } = {}): FieldSchema<string | number> {
+  return {
+    parse(value, path) {
+      if (typeof value === "number" && Number.isFinite(value)) return { ok: true, value };
+      return str({ max: opts.max }).parse(value, path);
+    },
+  };
+}
+
+/** A schema's value when it parses, `undefined` when it does not. For a patch whose contract is
+ * "an invalid field is dropped and keeps its old value" (profile, trainer profile). */
+export function lenient<T>(schema: FieldSchema<T>): FieldSchema<T | undefined> {
+  return {
+    parse(value, path) {
+      const r = schema.parse(value, path);
+      return r.ok ? r : { ok: true, value: undefined };
+    },
+  };
+}
+
 export function optional<T>(schema: FieldSchema<T>): FieldSchema<T | undefined> {
   return {
     parse(value, path) {
@@ -110,9 +137,23 @@ export function object<S extends ObjectShape>(shape: S): FieldSchema<Infer<S>> {
       for (const key of Object.keys(shape)) {
         const r = shape[key].parse(src[key], path === "$" ? key : `${path}.${key}`);
         if (!r.ok) return r;
-        out[key] = r.value;
+        // An absent optional field stays absent, so a handler's `"key" in body` still means "sent".
+        if (r.value !== undefined || key in src) out[key] = r.value;
       }
       return { ok: true, value: out as Infer<S> };
+    },
+  };
+}
+
+/** Like `object`, but keeps keys the shape does not name (validated keys win). For an endpoint
+ * whose per-action fields are checked by its own domain validator after this envelope check. */
+export function looseObject<S extends ObjectShape>(shape: S): FieldSchema<Infer<S> & Record<string, unknown>> {
+  const strict = object(shape);
+  return {
+    parse(value, path) {
+      const r = strict.parse(value, path);
+      if (!r.ok) return r;
+      return { ok: true, value: { ...(value as Record<string, unknown>), ...r.value } as Infer<S> & Record<string, unknown> };
     },
   };
 }
@@ -202,3 +243,13 @@ export function validateBody<T>(body: unknown, schema: FieldSchema<T>): { ok: tr
   if (r.ok) return r;
   return { ok: false, response: typedFailure(400, "validation_error", "invalid request", { detail: r.error }) };
 }
+
+/** Read (size-capped, JSON-parsed) and validate a request body in one step. Every handler that
+ * takes a JSON body goes through this or readJsonBody + validateBody (test/body-validation.test.ts). */
+export async function readBody<T>(req: Request, schema: FieldSchema<T>): Promise<{ ok: true; value: T } | { ok: false; response: Response }> {
+  const parsed = await readJsonBody(req);
+  if (!parsed.ok) return parsed;
+  return validateBody(parsed.body, schema);
+}
+
+export type { FieldSchema };

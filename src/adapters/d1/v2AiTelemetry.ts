@@ -35,16 +35,55 @@ export async function aiAndErrorStatsBetween(db: DB, fromIso: string, toExclusiv
 
 // ---------- ai call logs (per-attempt telemetry) ----------
 
-/** Prepared-statement builder — see aiUsageStmt. */
+/** Prepared-statement builder — see aiUsageStmt. `costMicroUsd` null = no verified price (domain/aiPrices.ts);
+ * `reason` 'circuit_open' = the circuit breaker skipped the provider (no call was made). */
 export function aiCallStmt(
   db: DB,
-  c: { userId?: number; provider: AiProvider; kind: AiKind; latencyMs: number; tokens?: number; wasFallback: boolean },
+  c: {
+    userId?: number; provider: AiProvider; kind: AiKind; latencyMs: number; tokens?: number; wasFallback: boolean;
+    ok?: boolean; inputTokens?: number; outputTokens?: number; costMicroUsd?: number | null; reason?: "circuit_open";
+  },
 ): D1PreparedStatement {
   return db
     .prepare(
-      "INSERT INTO v2_ai_calls (accountId, provider, kind, latencyMs, tokens, wasFallback, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO v2_ai_calls (accountId, provider, kind, latencyMs, tokens, ok, wasFallback, inputTokens, outputTokens, costMicroUsd, reason, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
-    .bind(c.userId ?? null, c.provider, c.kind, Math.round(c.latencyMs), c.tokens ?? null, c.wasFallback ? 1 : 0, nowIso());
+    .bind(
+      c.userId ?? null, c.provider, c.kind, Math.round(c.latencyMs), c.tokens ?? null, c.ok === false ? 0 : 1, c.wasFallback ? 1 : 0,
+      c.inputTokens ?? null, c.outputTokens ?? null, c.costMicroUsd ?? null, c.reason ?? null, nowIso(),
+    );
+}
+
+/** Provider attempts and fallback attempts since `sinceIso` (docs/slos.md ai_fallback_attempt_share). */
+export async function aiFallbackShareSince(db: DB, sinceIso: string): Promise<{ attempts: number; fallbacks: number }> {
+  const r = await db
+    .prepare("SELECT COUNT(*) AS attempts, COALESCE(SUM(wasFallback), 0) AS fallbacks FROM v2_ai_calls WHERE createdAt >= ?")
+    .bind(sinceIso)
+    .first<{ attempts: number; fallbacks: number }>();
+  return { attempts: r?.attempts ?? 0, fallbacks: r?.fallbacks ?? 0 };
+}
+
+/** Per-account AI calls and estimated cost since `sinceIso`, with the account's role and active
+ * trainer (domain/aiCost.ts rolls it up). Calls with no account (system calls) come back as one
+ * row with accountId null. Skipped (circuit_open) attempts are not calls and are left out. */
+export async function aiCostByAccountSince(
+  db: DB,
+  sinceIso: string,
+): Promise<{ accountId: number | null; role: string | null; trainerId: number | null; calls: number; costMicroUsd: number; unknownCalls: number }[]> {
+  const r = await db
+    .prepare(
+      `SELECT c.accountId AS accountId, a.role AS role,
+              (SELECT trainerId FROM v2_trainer_relationships WHERE clientId = c.accountId AND status = 'active' LIMIT 1) AS trainerId,
+              COUNT(*) AS calls,
+              COALESCE(SUM(c.costMicroUsd), 0) AS costMicroUsd,
+              SUM(CASE WHEN c.costMicroUsd IS NULL THEN 1 ELSE 0 END) AS unknownCalls
+       FROM v2_ai_calls c LEFT JOIN v2_accounts a ON a.id = c.accountId
+       WHERE c.createdAt >= ? AND c.reason IS NULL
+       GROUP BY c.accountId`,
+    )
+    .bind(sinceIso)
+    .all<{ accountId: number | null; role: string | null; trainerId: number | null; calls: number; costMicroUsd: number; unknownCalls: number }>();
+  return (r.results ?? []).map((x) => ({ ...x, costMicroUsd: x.costMicroUsd ?? 0, unknownCalls: x.unknownCalls ?? 0 }));
 }
 
 export async function aiCallStatsSince(
@@ -56,7 +95,7 @@ export async function aiCallStatsSince(
       `SELECT provider,
               COUNT(*) AS calls,
               SUM(wasFallback) AS fallbacks,
-              AVG(latencyMs) AS avgLatency,
+              AVG(CASE WHEN reason IS NULL THEN latencyMs END) AS avgLatency,
               COALESCE(SUM(tokens), 0) AS tokens
        FROM v2_ai_calls WHERE createdAt >= ? GROUP BY provider`,
     )
@@ -78,7 +117,7 @@ export async function aiCallStatsSince(
  * limit exists to protect. */
 export async function aiAttemptCountForUserSince(db: DB, userId: number, sinceIso: string): Promise<number> {
   const r = await db
-    .prepare("SELECT COUNT(*) AS c FROM v2_ai_calls WHERE accountId = ? AND createdAt >= ?")
+    .prepare("SELECT COUNT(*) AS c FROM v2_ai_calls WHERE accountId = ? AND createdAt >= ? AND reason IS NULL")
     .bind(userId, sinceIso)
     .first<{ c: number }>();
   return r?.c ?? 0;

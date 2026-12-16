@@ -3,7 +3,7 @@ import { joinByInviteCode } from "../features/squad/join";
 import { logInfo } from "../log";
 import { updateUser } from "../adapters/d1/v2Users";
 import { t } from "../locales/i18n";
-import { joinByCode, joinByProspectCode } from "../features/trainer/trainer";
+import { joinByCode, joinByProspectCode } from "./trainerPairing";
 import { sendLauncher } from "./launcher";
 import { promptTelegramLogin } from "./telegramLogin";
 import { requestBuddy } from "./buddyRequest";

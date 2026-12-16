@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Logger: the same set of the last session under each row, and the save indicator. -->
+    <string name="wk_last_hint">Минулого разу: %1$s</string>
+    <string name="wk_save_state_queued">Чекає на зв’язок — збережено на телефоні</string>
+    <string name="wk_save_state_attention">Потрібна увага: не збережено</string>
+    <string name="wk_save_retry_btn">Повторити</string>
+</resources>

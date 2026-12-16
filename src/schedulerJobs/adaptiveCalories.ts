@@ -29,6 +29,7 @@ export async function adaptiveCalories(p: UserPass): Promise<boolean> {
     loggedNutritionDays: new Set(nLogs.map((l) => l.date)).size,
     windowDays,
     sex: user.profile.sex,
+    age: user.profile.age,
   });
   if (adj) {
     // The change comes out of / goes into carbs, so the macros still add up to the new target.

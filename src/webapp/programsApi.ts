@@ -12,7 +12,8 @@ import { PROGRAMS, buildProgram, findProgram } from "../domain/programCatalog";
 import { formatRecordBest } from "../domain/setFormat";
 import { logInfo } from "../log";
 import { miniAppUser } from "./auth";
-import { readJsonBody } from "./validate";
+import { programPick } from "./bodySchemas";
+import { readBody } from "./validate";
 import type { Env, Weekday } from "../types";
 import { typedFailure } from "./failure";
 
@@ -51,9 +52,9 @@ export async function handleProgramsApi(req: Request, url: URL, env: Env): Promi
   if (req.method !== "POST") return typedFailure(405, "validation_error", "method not allowed");
   // A trainer's client follows the trainer's plan.
   if (user.role === "client" && user.trainerId) return typedFailure(403, "forbidden", "trainer_managed");
-  const parsed = await readJsonBody(req);
+  const parsed = await readBody(req, programPick);
   if (!parsed.ok) return parsed.response;
-  const id = typeof (parsed.body as { id?: unknown }).id === "string" ? (parsed.body as { id: string }).id : "";
+  const id = parsed.value.id;
   const meta = findProgram(id);
   const base = meta ? buildProgram(meta.id, lang) : null;
   if (!meta || !base) return typedFailure(404, "not_found", "not found");

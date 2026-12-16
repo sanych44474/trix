@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { newDb, makeCtx, type Sent } from "./harness";
 import { getOrCreateUser, getUser, updateUser } from "../src/adapters/d1/v2Users";
 import { applyTrainer, approveTrainer, createProspect, listProspects } from "../src/adapters/d1/v2Trainer";
-import { joinByProspectCode, sharePromptKb } from "../src/features/trainer/trainer";
+import { joinByProspectCode, sharePromptKb } from "../src/bot/trainerPairing";
 import { onboardingUrlFromEnv } from "../src/notify/onboardingApp";
 import { launcherGate, viewForCallback, viewForCommand } from "../src/bot/launcher";
 import { setOwnerChatId } from "../src/adapters/d1/v2Admin";

@@ -11,7 +11,7 @@ import { rankOf, streakMilestones, weekStartStr, weekStreak } from "../domain/re
 import { escapeHtml, t } from "../locales/i18n";
 import { chunkReport } from "../render/telegramText";
 import { buildOwnerReport } from "../features/owner/ownerReport";
-import { computeBoards } from "../features/gamification/boards";
+import { computeBoards, publicBoards } from "../features/gamification/boards";
 import { advanceMesocycle, phaseGuidance, phaseKey } from "../domain/mesocycle";
 import { HTML, logSchedulerError, isoDaysAgo } from "./shared";
 import type { UserPass } from "./userPass";
@@ -103,7 +103,8 @@ export async function weeklyReport(p: UserPass): Promise<void> {
       boardsP = computeBoards(db, tz);
       pass.boardsByDay.set(date, boardsP);
     }
-    const boards = await boardsP;
+    // The rank it reports is the public one, without under-16s (ADR-0019).
+    const boards = publicBoards(await boardsP);
     const dates = await competitorWorkoutDates(db);
     const today = date;
     const weekStart = weekStartStr(today);

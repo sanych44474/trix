@@ -34,6 +34,7 @@ import app.hacklimits.shared.workout.logic.SessionClock
 import app.hacklimits.shared.workout.logic.SessionQuality
 import app.hacklimits.shared.workout.logic.buildSaveEntries
 import app.hacklimits.shared.telemetry.Telemetry
+import app.hacklimits.shared.workout.logic.SaveEvents
 import app.hacklimits.shared.workout.logic.chooseStart
 import app.hacklimits.shared.workout.logic.clampRest
 import app.hacklimits.shared.workout.logic.copyToLoggerExercises
@@ -606,9 +607,26 @@ class LoggerViewModel(
 
     fun dismissFinish() = edit { it.copy(finishConfirm = false) }
 
-    private fun save() {
+    /**
+     * "Retry" on Needs attention. A save the server refused is sent again (no second "finish?"
+     * question); rows the offline queue parked as needs_attention go back to the queue.
+     */
+    fun retrySave() {
         val s = _ui.value
-        val action = s.dockAction
+        if (s.saving) return
+        if (s.saveFailed) {
+            if (s.exercises.any(::isExerciseFilled)) save(retry = true)
+            return
+        }
+        viewModelScope.launch {
+            pending.needsAttentionOperations().forEach { runCatching { pending.retry(it) } }
+        }
+    }
+
+    private fun save(retry: Boolean = false) {
+        val s = _ui.value
+        // A save the offline queue had to park shows as saved; retrying it sends the day again as an update.
+        val action = if (retry && s.dockAction == DockAction.Saved) (s.logDate?.let { DockAction.Backfill(it) } ?: DockAction.Update) else s.dockAction
         val startedSave = nowMs()
         val final = if (action == DockAction.Finish) finalClock(s.clock, startedSave) else null
         val elapsed = sessionElapsedSec(final, startedSave)
@@ -633,13 +651,14 @@ class LoggerViewModel(
             durationSec = timing?.first,
             restTotalSec = timing?.second,
         )
-        edit { it.copy(saving = true, actionError = null, queued = false) }
+        edit { it.copy(saving = true, actionError = null, queued = false, saveFailed = false) }
         viewModelScope.launch {
             draftJob?.cancel()
             pendingDraft = null
             try {
                 pending.removeDraft(targetDate ?: s.date)
                 val result = api.save(request, key)
+                telemetry.track(SaveEvents.OK)
                 val doneAt = nowMs()
                 if (action == DockAction.Finish) restStartedAtMs = null
                 if (saveEndsRest(action) && _ui.value.rest.endAtMs != null) clearRest()
@@ -657,7 +676,10 @@ class LoggerViewModel(
                 if (targetDate != null) load()
             } catch (e: ApiException) {
                 if (e.status >= 500 || e.status == 429) queueOffline(key, request, action, final)
-                else _ui.value = _ui.value.copy(saving = false, actionError = e.code)
+                else {
+                    telemetry.track(SaveEvents.FAILED)
+                    _ui.value = _ui.value.copy(saving = false, actionError = e.code, saveFailed = true)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -670,9 +692,11 @@ class LoggerViewModel(
     private suspend fun queueOffline(key: String, request: SaveWorkoutRequest, action: DockAction, final: SessionClock?) {
         val safelyQueued = runCatching { pending.add(PendingSaves.Pending(key, request)) }.getOrDefault(false)
         if (!safelyQueued) {
-            edit { it.copy(saving = false, actionError = "offline_save_failed") }
+            telemetry.track(SaveEvents.FAILED)
+            edit { it.copy(saving = false, actionError = "offline_save_failed", saveFailed = true) }
             return
         }
+        telemetry.track(SaveEvents.QUEUED)
         pending.removeDraft(request.date ?: _ui.value.date)
         val queuedCount = pending.count()
         val attentionCount = pending.needsAttentionCount()

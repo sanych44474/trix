@@ -1,4 +1,12 @@
-import { RateLimitError } from "./errors";
+import { RateLimitError, type TokenUsage } from "./errors";
+
+type OpenAiUsage = { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+
+/** An OpenAI-style usage block as TokenUsage, or null when it has no counts. */
+function tokenUsage(model: string, u: OpenAiUsage | undefined): TokenUsage | null {
+  if (!u || (u.prompt_tokens == null && u.completion_tokens == null && u.total_tokens == null)) return null;
+  return { model, inputTokens: u.prompt_tokens, outputTokens: u.completion_tokens, totalTokens: u.total_tokens };
+}
 
 // Statuses that mean "rotate key / fall through" rather than a hard failure:
 // 401 bad key, 402 no credits, 403 forbidden, 413 payload too large, 429 rate limit, 503 down.
@@ -45,7 +53,7 @@ export async function readSse(body: ReadableStream<Uint8Array>, onData: (data: s
 }
 
 /** POST an OpenAI-compatible chat completion and return the assistant text.
- * Shared by the OpenAI-compatible providers (Groq, OpenRouter, Ollama): handles the
+ * Shared by the OpenAI-compatible providers (Groq, OpenRouter): handles the
  * abort timeout, fall-through status classification, and `choices[0].message.content`
  * extraction so each provider only builds its body + headers. */
 export async function openaiCompatChat(
@@ -55,9 +63,14 @@ export async function openaiCompatChat(
   label: string,
   timeoutMs?: number,
   extraHeaders?: Record<string, string>,
-  onUsage?: (totalTokens: number) => void,
+  onUsage?: (usage: TokenUsage) => void,
   onPartial?: (textSoFar: string) => void,
 ): Promise<string> {
+  const model = String((body as { model?: unknown }).model ?? "");
+  const report = (u: OpenAiUsage | undefined) => {
+    const usage = tokenUsage(model, u);
+    if (usage) onUsage?.(usage);
+  };
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, ...extraHeaders },
@@ -71,10 +84,11 @@ export async function openaiCompatChat(
     let acc = "";
     await readSse(res.body, (payload) => {
       try {
-        const chunk = JSON.parse(payload) as { choices?: { delta?: { content?: string } }[]; usage?: { total_tokens?: number } };
+        // Usage arrives in the last chunk (OpenRouter) or under x_groq (Groq); otherwise not at all.
+        const chunk = JSON.parse(payload) as { choices?: { delta?: { content?: string } }[]; usage?: OpenAiUsage; x_groq?: { usage?: OpenAiUsage } };
         const delta = chunk.choices?.[0]?.delta?.content;
         if (delta) { acc += delta; onPartial(acc); }
-        if (chunk.usage?.total_tokens) onUsage?.(chunk.usage.total_tokens);
+        report(chunk.usage ?? chunk.x_groq?.usage);
       } catch { /* a keep-alive or malformed event — skip it */ }
     });
     const text = acc.trim();
@@ -83,10 +97,10 @@ export async function openaiCompatChat(
   }
   const data = (await res.json()) as {
     choices?: { message?: { content?: string } }[];
-    usage?: { total_tokens?: number };
+    usage?: OpenAiUsage;
   };
   const text = data.choices?.[0]?.message?.content?.trim();
   if (!text) throw new Error(`${label} returned no text`);
-  if (data.usage?.total_tokens) onUsage?.(data.usage.total_tokens);
+  report(data.usage);
   return text;
 }
