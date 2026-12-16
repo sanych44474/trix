@@ -252,3 +252,131 @@ OPENROUTER_TRANSLATE_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 # [2026-10-02] Text fallback inside the OpenRouter tier (src/ai/openrouter.ts walks primary →
 # these), so one :free model leaving the roster no longer takes the tier down.
 OPENROUTER_FALLBACK_MODELS = "nvidia/nemotron-3.5-lightning:free,google/gemma-4-31b-it:free"
+
+# ---------------------------------------------------------------------------------------------
+# Staging environment (docs/runbooks/staging.md). Everything below this line belongs to
+# `--env staging`; keep it at the END of the file: the wrangler-config action splits the file at the
+# first `[env.staging` header, injecting production ids above it and staging ids below it.
+#
+# Wrangler environment rules (https://developers.cloudflare.com/workers/wrangler/environments/):
+# `vars`, `durable_objects`, `d1_databases`, `r2_buckets`, `queues`, `ratelimits`, `ai`,
+# `analytics_engine_datasets` are NOT inherited, so each is repeated here; `main`, `compatibility_*`,
+# `placement`, `observability` and `triggers` are inherited. `exports` is inherited only if the
+# environment does not declare it, and each environment keeps its own DO namespaces, so staging
+# never shares Durable Object state with production. The Worker is named `trix-staging`.
+#
+# Left out on purpose: [[ai_search]] KNOWLEDGE and the KB bucket (the code treats both as optional
+# and the knowledge sync is skipped when either is missing), so staging does not touch the
+# production AI Search instance or its monthly query budget.
+# ---------------------------------------------------------------------------------------------
+[env.staging]
+name = "trix-staging"
+preview_urls = false
+
+# Slower than production: staging has no real traffic to recover, only the code paths to exercise.
+[env.staging.triggers]
+crons = ["*/5 * * * *"]
+
+[env.staging.ai]
+binding = "AI"
+
+[env.staging.assets]
+directory = "public"
+
+[[env.staging.durable_objects.bindings]]
+name = "USER_SCHEDULER"
+class_name = "UserSchedulerDO"
+
+[[env.staging.durable_objects.bindings]]
+name = "SQUAD_SCHEDULER"
+class_name = "SquadSchedulerDO"
+
+[[env.staging.durable_objects.bindings]]
+name = "GLOBAL_SCHEDULER"
+class_name = "GlobalSchedulerDO"
+
+[env.staging.exports.UserSchedulerDO]
+type = "durable-object"
+storage = "sqlite"
+
+[env.staging.exports.SquadSchedulerDO]
+type = "durable-object"
+storage = "sqlite"
+
+[env.staging.exports.GlobalSchedulerDO]
+type = "durable-object"
+storage = "sqlite"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "trix-staging"
+# Replaced at deploy time from the STAGING_D1_DATABASE_ID secret (wrangler-config action).
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[[env.staging.r2_buckets]]
+binding = "R2_PHOTOS"
+bucket_name = "trix-staging-photos"
+
+[[env.staging.ratelimits]]
+name = "RL_ADMIN"
+namespace_id = "3001"
+  [env.staging.ratelimits.simple]
+  limit = 10
+  period = 60
+
+[[env.staging.ratelimits]]
+name = "RL_EXPENSIVE"
+namespace_id = "3002"
+  [env.staging.ratelimits.simple]
+  limit = 20
+  period = 60
+
+[[env.staging.ratelimits]]
+name = "RL_AUTH"
+namespace_id = "3003"
+  [env.staging.ratelimits.simple]
+  limit = 5
+  period = 60
+
+[[env.staging.analytics_engine_datasets]]
+binding = "ANALYTICS"
+dataset = "trix_events_staging"
+
+[[env.staging.queues.producers]]
+binding = "BROADCAST_QUEUE"
+queue = "trix-staging-broadcast"
+
+[[env.staging.queues.consumers]]
+queue = "trix-staging-broadcast"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 5
+max_concurrency = 1
+dead_letter_queue = "trix-staging-broadcast-dlq"
+
+# Same non-secret vars as production, except the deployment identity (its own bot and URL) and the
+# native-app version gate. test/staging-config.test.ts fails if a var is added above and not here.
+[env.staging.vars]
+WORKER_URL = ""
+ALLOW_DEBUG_USER = "0"
+V2_APP_ENABLED = "1"
+ANDROID_MIN_VERSION_CODE = "1"
+ANDROID_LATEST_VERSION_CODE = "1"
+AUTH_EMAIL_FROM = "Hack Limits <onboarding@resend.dev>"
+BOT_USERNAME = ""
+BOT_ID = ""
+BOT_NAME = ""
+GEMINI_MODEL = "gemini-3.5-flash"
+GEMINI_LIGHT_MODEL = "gemini-3.5-flash-lite"
+GEMINI_FALLBACK_MODELS = "gemini-3.5-flash-lite,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-3.1-flash-lite,gemma-4-26b-a4b-it"
+GROQ_MODEL = "openai/gpt-oss-120b"
+GROQ_FALLBACK_MODELS = "qwen/qwen3.8-27b,qwen/qwen3.6-27b,openai/gpt-oss-20b"
+GROQ_VISION_MODEL = ""
+WORKERSAI_FALLBACK_MODELS = "@cf/zai-org/glm-4.7-flash"
+WORKERSAI_DAILY_NEURONS = "8000"
+AI_SEARCH_MONTHLY_QUERIES = "900"
+OLLAMA_MODEL = "gpt-oss:120b"
+OLLAMA_FALLBACK_MODELS = "gpt-oss:20b"
+OPENROUTER_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
+OPENROUTER_TRANSLATE_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
+OPENROUTER_FALLBACK_MODELS = "nvidia/nemotron-3.5-lightning:free,google/gemma-4-31b-it:free"

@@ -69,6 +69,17 @@ npx wrangler d1 migrations apply trix --remote    # production
   be executed by the next `migrations apply` against production. Put those in `scripts/` —
   `scripts/patch_*.sql` is gitignored because such files tend to contain real user rows.
 - Verify a schema change afterwards with `pragma_table_info(...)` or `sqlite_master`.
+- **Expand, then contract.** `deploy.yml` applies migrations before `wrangler deploy`, and Android
+  users keep old APKs, so the previous Worker runs against the new schema for a while (and the
+  new Worker must tolerate rows written by the old one). A migration must therefore only *add*:
+  new tables, new nullable columns or columns with a `DEFAULT`, new indexes. Removing or changing
+  something is a second release, after no deployed code reads it any more.
+- **`test/migration-safety.test.ts` enforces this** for every migration numbered above 0110: it
+  fails on `DROP TABLE`, `DROP COLUMN`, any `RENAME`, and `ADD COLUMN ... NOT NULL` without a
+  `DEFAULT`. The second release of an expand/contract change opts out with a comment in the file:
+  `-- contract-step: <why this is safe now>`. The reason is required.
+- **Staging.** Once enabled, every push to `main` migrates and deploys a separate staging Worker
+  and D1 before the production approval step. See `docs/runbooks/staging.md`.
 
 ## Pull requests
 

@@ -10,8 +10,15 @@ description: >-
   precisely the drift this shape prevents.
 
 inputs:
+  environment:
+    description: >-
+      "" (default) injects into the top-level (production) part of wrangler.toml; "staging"
+      injects into the `[env.staging` part. The file is split at the first `[env.staging` header,
+      so each part has exactly one of each key and the other part is left untouched.
+    required: false
+    default: ""
   d1-database-id:
-    description: D1_DATABASE_ID secret
+    description: D1 database id (D1_DATABASE_ID secret, or STAGING_D1_DATABASE_ID for staging)
     required: true
   worker-url:
     description: WORKER_URL repository variable
@@ -37,6 +44,7 @@ runs:
     - name: Inject deployment configuration
       shell: bash
       env:
+        TARGET_ENV: ${{ inputs.environment }}
         D1_DATABASE_ID: ${{ inputs.d1-database-id }}
         WORKER_URL: ${{ inputs.worker-url }}
         BOT_USERNAME: ${{ inputs.bot-username }}
@@ -45,7 +53,7 @@ runs:
       run: |
         set -euo pipefail
         if [ -z "${D1_DATABASE_ID}" ]; then
-          echo "::error::D1_DATABASE_ID secret is not set for the production environment"
+          echo "::error::the D1 database id secret is not set for the ${TARGET_ENV:-production} environment"
           exit 1
         fi
         if [ -z "${WORKER_URL}" ]; then
@@ -55,7 +63,18 @@ runs:
         python3 - <<'PY'
         import os, re, pathlib
         cfg = pathlib.Path("wrangler.toml")
-        text = cfg.read_text(encoding="utf-8")
+        full = cfg.read_text(encoding="utf-8")
+        target = os.environ.get("TARGET_ENV", "")
+        marker = re.search(r"^\[\[?env\.staging\b", full, flags=re.M)
+        if target not in ("", "staging"):
+            raise SystemExit(f"unknown environment: {target}")
+        if marker is None:
+            if target:
+                raise SystemExit("wrangler.toml has no [env.staging section")
+            head, tail = full, ""
+        else:
+            head, tail = full[:marker.start()], full[marker.start():]
+        text = tail if target == "staging" else head
         replacements = {
             "database_id": os.environ["D1_DATABASE_ID"],
             "WORKER_URL": os.environ["WORKER_URL"],
@@ -69,7 +88,7 @@ runs:
             if n != 1:
                 raise SystemExit(f"expected exactly one {key} assignment in wrangler.toml, found {n}")
             text = new
-        cfg.write_text(text, encoding="utf-8")
+        cfg.write_text(head + text if target == "staging" else text + tail, encoding="utf-8")
         print("wrangler.toml configured")
         PY
 
@@ -77,10 +96,18 @@ runs:
     # deleted database instead of an unconfigured workflow.
     - name: Verify the placeholder is gone
       shell: bash
+      env:
+        TARGET_ENV: ${{ inputs.environment }}
       run: |
         set -euo pipefail
-        if grep -q '^database_id = "00000000-0000-0000-0000-000000000000"$' wrangler.toml; then
-          echo "::error::wrangler.toml still holds the placeholder database_id after injection"
-          exit 1
-        fi
-        echo "wrangler.toml points at the configured database"
+        python3 - <<'PY'
+        import os, re, pathlib
+        full = pathlib.Path("wrangler.toml").read_text(encoding="utf-8")
+        marker = re.search(r"^\[\[?env\.staging\b", full, flags=re.M)
+        head = full if marker is None else full[:marker.start()]
+        tail = "" if marker is None else full[marker.start():]
+        part = tail if os.environ.get("TARGET_ENV") == "staging" else head
+        if 'database_id = "00000000-0000-0000-0000-000000000000"' in part:
+            raise SystemExit("::error::wrangler.toml still holds the placeholder database_id after injection")
+        print("wrangler.toml points at the configured database")
+        PY

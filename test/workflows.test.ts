@@ -65,3 +65,52 @@ test("uptime probes /health and /health/db every 15 minutes with retries and no 
   assert.match(y, /^permissions: \{\}\s*$/m);
   assert.doesNotMatch(y, /environment:/);
 });
+
+test("deploy: staging job is gated by STAGING_ENABLED and runs migrations, deploy and smoke in order", () => {
+  const y = read("deploy.yml");
+  const stagingJob = y.slice(y.indexOf("\n  staging:"), y.indexOf("\n  deploy:"));
+  assert.match(stagingJob, /needs: test\b/);
+  assert.match(stagingJob, /if: \$\{\{ vars\.STAGING_ENABLED == 'true' \}\}/);
+  assert.match(stagingJob, /name: staging\b/);
+  assert.doesNotMatch(stagingJob, /name: production/);
+  const order = ["migrations apply trix-staging --remote --env staging", "wrangler deploy --env staging", "scripts/smoke.mjs"].map((s) => stagingJob.indexOf(s));
+  assert.ok(order.every((i) => i > 0) && order[0] < order[1] && order[1] < order[2], "migrate, deploy, smoke order");
+  assert.match(stagingJob, /SMOKE_URL: \$\{\{ vars\.STAGING_WORKER_URL \}\}/);
+});
+
+test("deploy: production still runs when staging is skipped, and is blocked when staging fails", () => {
+  const y = read("deploy.yml");
+  const prodJob = y.slice(y.indexOf("\n  deploy:"), y.indexOf("\n  android:"));
+  assert.match(prodJob, /needs: \[test, staging\]/);
+  const cond = prodJob.match(/\n {4}if: \$\{\{ (.+) \}\}/)?.[1] ?? "";
+  assert.match(cond, /!cancelled\(\)/);
+  assert.match(cond, /needs\.test\.result == 'success'/);
+  assert.match(cond, /needs\.staging\.result == 'success' \|\| needs\.staging\.result == 'skipped'/);
+  assert.doesNotMatch(cond, /failure|always\(\)/);
+  assert.match(prodJob, /name: production/);
+  assert.match(prodJob, /migrations apply trix --remote\s*$/m);
+});
+
+test("deploy: every action is pinned by SHA and multi-line bash steps fail fast", () => {
+  const y = read("deploy.yml");
+  for (const m of y.matchAll(/^\s*uses:\s*(\S+)/gm)) {
+    if (m[1].startsWith("./")) continue;
+    assert.match(m[1], /@[0-9a-f]{40}$/, `action not pinned by SHA: ${m[1]}`);
+  }
+  const lines = y.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^(\s+)run: \|\s*$/);
+    if (!m) continue;
+    const body: string[] = [];
+    for (let j = i + 1; j < lines.length && (lines[j].trim() === "" || lines[j].startsWith(`${m[1]}  `)); j++) body.push(lines[j]);
+    assert.match(body.join("\n"), /set -euo pipefail/, `deploy.yml: step at line ${i + 1} lacks set -euo pipefail`);
+  }
+});
+
+test("deploy: the Android release still runs after production when staging was skipped", () => {
+  const y = read("deploy.yml");
+  const androidJob = y.slice(y.indexOf("\n  android:"));
+  assert.match(androidJob, /needs: deploy/);
+  // Without an explicit if, success() also checks deploy's skipped `staging` need and skips this job.
+  assert.match(androidJob, /\n {4}if: \$\{\{ !cancelled\(\) && needs\.deploy\.result == 'success' \}\}/);
+});
