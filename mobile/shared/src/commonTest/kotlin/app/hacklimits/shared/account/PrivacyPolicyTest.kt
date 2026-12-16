@@ -117,6 +117,6 @@ class PrivacyPolicyTest {
 
     private suspend fun dashboardFrom(json: String) = DashboardApi(client { HttpStatusCode.OK to json }).load()
 
-    private suspend fun body(request: HttpRequestData): String =
+    private fun body(request: HttpRequestData): String =
         (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
 }
