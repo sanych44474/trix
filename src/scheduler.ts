@@ -233,7 +233,7 @@ async function runScheduleInner(env: Env, claim: HourClaim): Promise<void> {
     const lastKb = await getSetting(db, "last_kb_sync").catch(() => null);
     const kbMore = (await getSetting(db, "kb_sync_more").catch(() => null)) === "1";
     if (kbMore || !lastKb || Date.parse(lastKb) < Date.now() - 86_400_000) {
-      const kb = await syncKnowledge(env).catch((e) => {
+      const kb = await syncKnowledge({ KB: env.KB, KNOWLEDGE: env.KNOWLEDGE, DB: env.DB }).catch((e) => {
         logSchedulerError(db, "kb_sync", e);
         return null;
       });

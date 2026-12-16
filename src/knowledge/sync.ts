@@ -50,7 +50,7 @@ async function loadTechniqueRows(db: D1Database): Promise<TechniqueRow[]> {
 }
 
 /** One sync pass. `docs` is injectable for tests; defaults to the full knowledge base. */
-export async function syncKnowledge(env: Pick<Env, "KB" | "KNOWLEDGE" | "DB">, docs?: KnowledgeDoc[]): Promise<KbSyncResult> {
+export async function syncKnowledge(env: { KB: R2Bucket; KNOWLEDGE: NonNullable<Env["KNOWLEDGE"]>; DB: D1Database }, docs?: KnowledgeDoc[]): Promise<KbSyncResult> {
   const all = docs ?? buildKnowledgeDocs(await loadTechniqueRows(env.DB));
   const stored = await storedHashes(env.KB);
   const wanted = new Set(all.map((d) => d.key));
