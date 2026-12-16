@@ -11,7 +11,7 @@ const prod = toml.slice(0, at);
 const stg = toml.slice(at);
 
 const keysOfTable = (text: string, header: string): string[] => {
-  const m = text.match(new RegExp(`^\\[${header.replace(/\./g, "\\.")}\\]\\s*$([\\s\\S]*?)(?=^\\[|(?![\\s\\S]))`, "m"));
+  const m = text.match(new RegExp(`^\\[${header.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&")}\\]\\s*$([\\s\\S]*?)(?=^\\[|(?![\\s\\S]))`, "m"));
   assert.ok(m, `missing [${header}]`);
   return [...m[1].matchAll(/^([A-Z][A-Z0-9_]*)\s*=/gm)].map((x) => x[1]).sort();
 };

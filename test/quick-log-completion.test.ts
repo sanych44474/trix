@@ -37,7 +37,7 @@ async function quickLog(env: Env, body: Record<string, unknown>, key: string, se
   });
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (url: string, init: RequestInit) => {
-    if (String(url).includes("api.telegram.org")) {
+    if (new URL(String(url)).hostname === "api.telegram.org") {
       sends.push(String(JSON.parse(String(init.body)).chat_id));
       return Response.json({ ok: true, result: { message_id: 1 } });
     }

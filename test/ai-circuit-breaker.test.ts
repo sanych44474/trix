@@ -62,7 +62,7 @@ test("chain: after 3 Groq 503s Groq is skipped, logged as circuit_open, and not 
   let groqHits = 0;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input);
-    if (url.includes("api.groq.com")) {
+    if (new URL(url).hostname === "api.groq.com") {
       groqHits++;
       return new Response("overloaded", { status: 503 });
     }
