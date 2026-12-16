@@ -1,5 +1,7 @@
 import { verifyItems } from "../features/nutrition/verifyItems";
-import { getWorkoutLog, upsertStrengthRecord, upsertWorkoutLog } from "../adapters/d1/v2Workouts";
+import { getWorkoutLog } from "../adapters/d1/v2Workouts";
+import { rawTelegramApi } from "../adapters/telegram/rawApi";
+import { completeWorkout, type WorkoutSaveEntry } from "../features/workout/completeWorkout";
 import { addWater, recordDailyCheckin, upsertBodyLog, upsertStepLog } from "../adapters/d1/v2Tracking";
 import { appendMeals } from "../adapters/d1/v2Nutrition";
 import { aiJSON } from "../ai/index";
@@ -12,7 +14,7 @@ import { miniAppUser } from "./auth";
 import { quickLog } from "./bodySchemas";
 import { readBody } from "./validate";
 import { logError, logInfo } from "../log";
-import type { Env, MealEntry, SetEntry, Weekday } from "../types";
+import type { Env, MealEntry, SetEntry, UserDoc, Weekday } from "../types";
 
 type QuickLogBody = {
   kind?: string;
@@ -28,6 +30,18 @@ type QuickLogBody = {
   sleep?: number;
   stress?: number;
 };
+
+/** A quick-logged exercise finishes the day like a full save (completeWorkout: records, badges,
+ * level, the trainer's message, the squad PR post). It MERGES into today's log: the same-named
+ * exercise is replaced, the day's other exercises and notes are kept and not scored again. */
+async function completeQuickLog(env: Env, user: UserDoc, today: string, weekday: Weekday, entries: WorkoutSaveEntry[]): Promise<Response> {
+  const existing = await getWorkoutLog(env.DB, user._id, today);
+  const names = new Set(entries.map((e) => e.name));
+  const keep = (existing?.exercises ?? []).filter((e) => !names.has(e.name));
+  // Completed even when the day was a skip placeholder: a day that now holds real sets is a workout.
+  await completeWorkout(env, user, entries, { date: today, weekday, rawText: existing?.notes, keep, api: rawTelegramApi(env) });
+  return Response.json({ ok: true, exercises: keep.length + entries.length });
+}
 
 /** Shared Mini App quick-log use case. Legacy /api/log and versioned /api/v2/log use this seam. */
 export async function handleQuickLogApi(req: Request, url: URL, env: Env): Promise<Response> {
@@ -55,12 +69,7 @@ export async function handleQuickLogApi(req: Request, url: URL, env: Env): Promi
       if (!name || !(sets >= 1 && sets <= 20) || !(reps >= 1 && reps <= 1000) || weight < 0 || weight > 1000) {
         return new Response("bad request", { status: 400 });
       }
-      const existing = await getWorkoutLog(env.DB, user._id, today);
-      const exercises = (existing?.exercises ?? []).filter((e) => e.name !== name);
-      exercises.push({ name, setsDone: Array.from({ length: sets }, () => ({ weight, reps })), skipped: false });
-      await upsertWorkoutLog(env.DB, user._id, today, weekday as Weekday, exercises, true, existing?.notes); // a day that now holds real sets is a workout, even if it was a skip placeholder
-      if (weight > 0) await upsertStrengthRecord(env.DB, user._id, name, { metric: "reps", weight, reps }, today).catch(() => {});
-      return Response.json({ ok: true, exercises: exercises.length });
+      return await completeQuickLog(env, user, today, weekday as Weekday, [{ name, sets: Array.from({ length: sets }, () => ({ weight, reps })) }]);
     }
 
     // Cardio quick log (bot: survey.ts handleCardioLog): the chosen type's name prefixes the typed
@@ -83,11 +92,7 @@ export async function handleQuickLogApi(req: Request, url: URL, env: Env): Promi
         });
         byName.set(s.exercise, arr);
       }
-      const existing = await getWorkoutLog(env.DB, user._id, today);
-      const exercises = (existing?.exercises ?? []).filter((e) => !byName.has(e.name));
-      for (const [exName, setsDone] of byName) exercises.push({ name: exName, setsDone, skipped: false });
-      await upsertWorkoutLog(env.DB, user._id, today, weekday as Weekday, exercises, true, existing?.notes); // a day that now holds real sets is a workout, even if it was a skip placeholder
-      return Response.json({ ok: true, exercises: exercises.length });
+      return await completeQuickLog(env, user, today, weekday as Weekday, [...byName].map(([exName, sets]) => ({ name: exName, sets })));
     }
 
     if (body.kind === "steps") {

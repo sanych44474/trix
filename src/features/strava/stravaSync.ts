@@ -113,6 +113,7 @@ export async function syncStrava(db: DB, cfg: StravaConfig, accountId: number, l
     for (const [date, items] of plan) {
       const existing = await getWorkoutLog(db, accountId, date);
       const exercises = [...(existing?.exercises ?? []), ...items.map((i) => i.exercise)];
+      // An import, not a workout finished now: writes the log directly, without completeWorkout's PRs, badges or trainer/squad messages.
       await upsertWorkoutLog(db, accountId, date, existing?.weekday ?? isoWeekdayOf(date), exercises, true, existing?.notes);
       await recordImportedActivities(db, accountId, items.map((i) => ({ activityId: i.activityId, date })));
       imported += items.length;
