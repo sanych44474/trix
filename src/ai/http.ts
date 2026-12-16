@@ -53,7 +53,7 @@ export async function readSse(body: ReadableStream<Uint8Array>, onData: (data: s
 }
 
 /** POST an OpenAI-compatible chat completion and return the assistant text.
- * Shared by the OpenAI-compatible providers (Groq, OpenRouter, Ollama): handles the
+ * Shared by the OpenAI-compatible providers (Groq, OpenRouter): handles the
  * abort timeout, fall-through status classification, and `choices[0].message.content`
  * extraction so each provider only builds its body + headers. */
 export async function openaiCompatChat(

@@ -413,4 +413,4 @@ private-chat message gets the Open-app button.
 
 Infrastructure: Cloudflare Workers + D1 (SQLite), which can fit within free quotas at low volume;
 actual operator costs depend on account plan, traffic, and AI-provider usage. The AI chain is
-a fallback chain across Gemini, Groq, OpenRouter `:free`, Workers AI and Ollama Cloud whose order depends on the task tier (see the README).
+a fallback chain across Gemini, Groq, OpenRouter `:free`, Workers AI whose order depends on the task tier (see the README).

@@ -90,8 +90,8 @@ key is left out, and Workers AI is left out when the day's neuron budget is spen
 <table>
 <tr><th>Tier</th><th>Provider order</th><th>Used for</th></tr>
 <tr><td>light</td><td>Workers AI, Groq, Gemini, OpenRouter</td><td>short, cheap calls</td></tr>
-<tr><td>standard</td><td>Groq, Workers AI, Gemini, OpenRouter, Ollama</td><td>conversational kinds, fast JSON</td></tr>
-<tr><td>heavy</td><td>OpenRouter, Gemini, Groq, Workers AI, Ollama (Ollama is skipped for translation)</td><td>plan generation, meal plans, translation</td></tr>
+<tr><td>standard</td><td>Groq, Workers AI, Gemini, OpenRouter</td><td>conversational kinds, fast JSON</td></tr>
+<tr><td>heavy</td><td>OpenRouter, Gemini, Groq, Workers AI</td><td>plan generation, meal plans, translation</td></tr>
 <tr><td>vision</td><td>OpenRouter, Gemini, Workers AI</td><td>meal photos</td></tr>
 </table>
 
@@ -164,7 +164,7 @@ npx wrangler secret put TELEGRAM_BOT_TOKEN
 npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
 npx wrangler secret put GEMINI_API_KEY
 npx wrangler secret put ADMIN_SECRET
-# optional: GROQ_API_KEY, OPENROUTER_API_KEY, OLLAMA_API_KEY, YOUTUBE_API_KEY, USDA_FDC_API_KEY,
+# optional: GROQ_API_KEY, OPENROUTER_API_KEY, YOUTUBE_API_KEY, USDA_FDC_API_KEY,
 #           HEALTHCHECK_PING_URL
 
 # 3. Register the webhook against the deployed Worker (once per bot). The command menu, profile
@@ -206,7 +206,6 @@ the environment. `database_id` in `wrangler.toml` is a placeholder you replace w
 | `GEMINI_API_KEY` | recommended | Comma-separated keys allowed — multiplies the free-tier quota |
 | `GROQ_API_KEY` | optional | Groq fallback + Whisper voice transcription |
 | `OPENROUTER_API_KEY` | optional | `:free` model fallback (text + vision) |
-| `OLLAMA_API_KEY` | optional | Ollama Cloud text-only fallback |
 | `YOUTUBE_API_KEY` | optional | Exercise-technique shorts (cache-first) |
 | `USDA_FDC_API_KEY` | optional | Raises the nutrition-lookup limit above the shared `DEMO_KEY` |
 | `EXERCISES_API_KEY` | optional | Used only by `scripts/seed-exercises.mjs`, never at runtime |

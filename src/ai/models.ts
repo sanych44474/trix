@@ -5,7 +5,7 @@
 //             Workers AI's small fast models FIRST -- on-platform, no external quota, cheap in
 //             neurons -- then Groq, Gemini, OpenRouter.
 //   standard  conversation (coach, onboarding interview): Groq first (fastest), Workers AI's
-//             large model second, then Gemini, OpenRouter, Ollama.
+//             large model second, then Gemini, OpenRouter.
 //   heavy     long structured output that must be fluent Ukrainian (plans, meal plans,
 //             translations): OpenRouter first (free NVIDIA models, owner decision 2026-10-29), then
 //             Gemini (native JSON schema), then Groq, Workers AI.

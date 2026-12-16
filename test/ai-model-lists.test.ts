@@ -4,7 +4,6 @@ import { GEMINI_DEFAULT_LIGHT_MODEL, geminiFallbackModels } from "../src/ai/gemi
 import { workersaiModels, workersaiText, workersaiGenerate } from "../src/ai/workersai";
 import { openrouterTextModels, openrouterVisionModels } from "../src/ai/openrouter";
 import { WORKERSAI_TIER_MODELS, estimateNeurons } from "../src/ai/models";
-import { ollamaModels } from "../src/ai/ollama";
 import type { Env } from "../src/types";
 
 test("Gemini: 3.5-flash-lite leads the light ladder; 2.5 models stay as the tail", () => {
@@ -18,10 +17,9 @@ test("Gemini: 3.5-flash-lite leads the light ladder; 2.5 models stay as the tail
 test("model lists: primary then fallbacks, env overrides, no duplicates", () => {
   assert.deepEqual(workersaiModels({}), ["@cf/openai/gpt-oss-120b", "@cf/zai-org/glm-4.7-flash"]);
   assert.deepEqual(workersaiModels({ WORKERSAI_MODEL: "@cf/x", WORKERSAI_FALLBACK_MODELS: "@cf/y, @cf/x" }), ["@cf/x", "@cf/y"]);
-  assert.deepEqual(openrouterTextModels({}), ["nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-lightning:free", "google/gemma-4-31b-it:free"]);
+  assert.deepEqual(openrouterTextModels({}), ["nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-lightning:free", "google/gemma-4-31b-it:free", "z-ai/glm-5.3:free"]);
   assert.deepEqual(openrouterVisionModels({}), ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free"]);
   assert.deepEqual(openrouterVisionModels({ OPENROUTER_VISION_MODEL: "google/gemma-4-31b-it:free" }), ["google/gemma-4-31b-it:free"]);
-  assert.deepEqual(ollamaModels({}), ["gpt-oss:120b", "gpt-oss:20b"]);
 });
 
 test("Workers AI text from classic, Chat Completions and Responses-style results", () => {

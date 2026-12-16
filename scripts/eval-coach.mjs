@@ -30,7 +30,7 @@ const min = Number(arg("min", "0.85"));
 
 const vars = readDevVars();
 const env = { ...process.env, ...vars, DB: newDb() };
-if (!env.GEMINI_API_KEY && !env.GROQ_API_KEY && !env.OPENROUTER_API_KEY && !env.OLLAMA_API_KEY) {
+if (!env.GEMINI_API_KEY && !env.GROQ_API_KEY && !env.OPENROUTER_API_KEY) {
   console.error("No AI provider key in .dev.vars / env — nothing to evaluate against.");
   process.exit(2);
 }

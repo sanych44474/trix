@@ -28,7 +28,6 @@ type SecretKey =
   | "GEMINI_API_KEY"
   | "GROQ_API_KEY"
   | "GROQ_TRANSCRIBE_MODEL"
-  | "OLLAMA_API_KEY"
   | "OPENROUTER_API_KEY"
   | "WORKERSAI_MODEL"
   | "WORKERSAI_TRANSCRIBE_MODEL"
@@ -52,7 +51,6 @@ export interface Env extends Omit<Cloudflare.Env, SecretKey | "AUTH_EMAIL_FROM">
   GEMINI_API_KEY: string;
   GROQ_API_KEY?: string;
   GROQ_TRANSCRIBE_MODEL?: string; // Whisper model for voice messages — wrangler.toml has no [vars] entry for it
-  OLLAMA_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   OPENROUTER_VISION_MODEL?: string; // unset in wrangler.toml so the default vision list (with its fallback) applies
   WORKERSAI_MODEL?: string; // wrangler.toml has no [vars] entry for it
@@ -689,7 +687,7 @@ export interface ExerciseVideo {
   locked: boolean;
 }
 
-export type AiProvider = "gemini" | "groq" | "ollama" | "openrouter" | "workersai";
+export type AiProvider = "gemini" | "groq" | "openrouter" | "workersai";
 export type AiKind = "interview" | "plan" | "translate" | "nutrition" | "nutrition_photo" | "coach" | "progress" | "report" | "meal_plan" | "form_check";
 
 // AI nutritionist: a generated day menu grounded in USDA/OFF.

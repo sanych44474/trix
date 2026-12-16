@@ -10,8 +10,8 @@
 //
 // Run: npm run check:ai-models            (every configured model, fallbacks included)
 //      npm run check:ai-models -- --catalog (also list what each provider offers right now:
-//      Gemini/Gemma models, Groq models, OpenRouter's :free roster with vision flags, Ollama
-//      Cloud models — and flag configured ids that are no longer listed)
+//      Gemini/Gemma models, Groq models, OpenRouter's :free roster with vision flags
+//      — and flag configured ids that are no longer listed)
 // Reads keys from .dev.vars (same convention as scripts/test-providers.mjs). Any provider whose
 // key is unset is skipped, not failed — this is meant to run against whatever's actually
 // configured, local dev or otherwise. Exits non-zero if any checked model failed, so it can be
@@ -25,7 +25,6 @@ import {
   openrouterTextModels,
   openrouterVisionModels,
 } from "../src/ai/openrouter.ts";
-import { ollamaModels } from "../src/ai/ollama.ts";
 
 function readDevVars() {
   try {
@@ -66,7 +65,6 @@ const firstKey = (raw) => (raw ?? "").split(",")[0].trim();
 const GEMINI = firstKey(vars.GEMINI_API_KEY);
 const GROQ = firstKey(vars.GROQ_API_KEY);
 const OPENROUTER = firstKey(vars.OPENROUTER_API_KEY);
-const OLLAMA = firstKey(vars.OLLAMA_API_KEY);
 
 const SYS = "Reply with exactly one word.";
 const USER = "Reply with exactly one word: ok";
@@ -105,7 +103,6 @@ const groqModels = [...new Set([vars.GROQ_MODEL || GROQ_DEFAULT_MODEL, ...list(v
 const orText = openrouterTextModels(vars);
 const orVision = openrouterVisionModels(vars);
 const orTranslate = vars.OPENROUTER_TRANSLATE_MODEL || OPENROUTER_DEFAULT_TRANSLATE_MODEL;
-const ollama = ollamaModels(vars);
 
 if (GROQ) {
   for (const m of groqModels) targets.push(["groq", m, () => checkOpenAiStyle("https://api.groq.com/openai/v1/chat/completions", GROQ, m)]);
@@ -117,10 +114,6 @@ if (OPENROUTER) {
   for (const m of orVision) targets.push(["openrouter (vision)", m, () => checkOpenAiStyle(chat, OPENROUTER, m)]);
   if (!orText.includes(orTranslate)) targets.push(["openrouter (translate)", orTranslate, () => checkOpenAiStyle(chat, OPENROUTER, orTranslate)]);
 } else console.log("skip: openrouter (no OPENROUTER_API_KEY)");
-
-if (OLLAMA) {
-  for (const m of ollama) targets.push(["ollama", m, () => checkOpenAiStyle("https://ollama.com/v1/chat/completions", OLLAMA, m)]);
-} else console.log("skip: ollama (no OLLAMA_API_KEY)");
 
 console.log(
   "note: Workers AI has no standalone API — it only runs through a wrangler `AI` binding, not " +
@@ -168,10 +161,6 @@ if (process.argv.includes("--catalog")) {
     const free = (data.data ?? []).filter((m) => m.id.endsWith(":free")).sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
     const notes = new Map(free.map((m) => [m.id, [`ctx ${m.context_length}`, (m.architecture?.input_modalities ?? []).includes("image") ? "vision" : ""].filter(Boolean).join(", ")]));
     report("openrouter :free", free.map((m) => m.id), [...orText, orVision, orTranslate], notes);
-  });
-  if (OLLAMA) await safe("ollama", async () => {
-    const data = await getJson("https://ollama.com/v1/models", { Authorization: `Bearer ${OLLAMA}` });
-    report("ollama cloud", (data.data ?? []).map((m) => m.id).sort(), ollama);
   });
   console.log("\n(* = configured in wrangler.toml / defaults)");
 }

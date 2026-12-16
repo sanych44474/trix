@@ -14,7 +14,8 @@
 //   - OpenRouter `:free` variants are served "without cost" (openrouter.ai/docs, model variants:
 //     free). A paid OpenRouter model has no rule here.
 // Not verified (null): Gemini and Groq (the price depends on whether the key's project is on the
-// free tier or billed), Ollama Cloud (a subscription, not a per-token price).
+// free tier or billed).
+// A stored provider with no rule (legacy rows, e.g. "ollama") is unknown: null, never 0.
 import type { AiProvider } from "../types";
 
 export interface AiPrice {
@@ -47,8 +48,6 @@ export const AI_PRICES: AiPriceTable = {
     { provider: "gemini", match: is("gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-3.8-flash"), price: null },
     // TODO: verify — free or developer tier decides the price (groq.com/pricing).
     { provider: "groq", match: is("openai/gpt-oss-120b", "openai/gpt-oss-20b"), price: null },
-    // TODO: verify — Ollama Cloud is sold as a subscription with usage limits, not per token.
-    { provider: "ollama", match: is("gpt-oss:120b", "gpt-oss:20b"), price: null },
   ],
 };
 

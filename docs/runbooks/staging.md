@@ -53,7 +53,7 @@ npx wrangler secret put TELEGRAM_BOT_TOKEN --env staging
 npx wrangler secret put TELEGRAM_WEBHOOK_SECRET --env staging
 npx wrangler secret put ADMIN_SECRET --env staging
 npx wrangler secret put AUTH_SECRET --env staging
-# AI keys (GEMINI_API_KEY, GROQ_API_KEY, OLLAMA_API_KEY, OPENROUTER_API_KEY) and
+# AI keys (GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY) and
 # RESEND_API_KEY, YOUTUBE_API_KEY only if you want those paths exercised on staging.
 ```
 

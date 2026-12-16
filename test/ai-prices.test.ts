@@ -22,7 +22,7 @@ test("OpenRouter :free variants cost 0; a paid OpenRouter model is unknown", () 
 test("unverified paid prices and unknown models give null, not 0", () => {
   assert.equal(aiCostMicroUsd("gemini", "gemini-3.5-flash-lite", 1000, 100), null);
   assert.equal(aiCostMicroUsd("groq", "openai/gpt-oss-120b", 1000, 100), null);
-  assert.equal(aiCostMicroUsd("ollama", "gpt-oss:120b", 1000, 100), null);
+  assert.equal(aiCostMicroUsd("ollama", "gpt-oss:120b", 1000, 100), null, "a legacy stored provider is unknown, not free and not a crash");
   assert.equal(aiCostMicroUsd("gemini", "never-heard-of-it", 1000, 100), null);
 });
 

@@ -3,7 +3,6 @@ import { DAILY_CALLS, USER_CALLS_PER_WINDOW, admitAiCall } from "./limiter";
 import { aiAttemptCountForUserSince, aiCacheStmt, aiCallStmt, aiUsageStmt, getAiCache, recordError } from "../adapters/d1/v2AiTelemetry";
 import { GEMINI_DEFAULT_LIGHT_MODEL, geminiGenerate } from "./gemini";
 import { GROQ_DEFAULT_MODEL, groqGenerate } from "./groq";
-import { OLLAMA_DEFAULT_MODEL, ollamaGenerate } from "./ollama";
 import { OPENROUTER_DEFAULT_MODEL, OPENROUTER_DEFAULT_TRANSLATE_MODEL, openrouterGenerate, openrouterVisionModels } from "./openrouter";
 import { workersaiGenerate, workersaiModels, workersaiTranscribe } from "./workersai";
 import { groqTranscribe } from "./groq";
@@ -127,8 +126,8 @@ interface Provider {
 /**
  * The provider order for a tier (see ai/models.ts for the reasoning per tier):
  *   light     Workers AI (small models) → Groq → Gemini → OpenRouter
- *   standard  Groq → Workers AI → Gemini → OpenRouter → Ollama
- *   heavy     OpenRouter → Gemini → Groq → Workers AI → Ollama   (translate: OpenRouter's translate model, no Ollama)
+ *   standard  Groq → Workers AI → Gemini → OpenRouter
+ *   heavy     OpenRouter → Gemini → Groq → Workers AI   (translate: OpenRouter's translate model)
  *   vision    OpenRouter (vision model) → Gemini → Workers AI (vision models)
  * [2026-10-29] OpenRouter's free NVIDIA models lead heavy and vision by owner decision. When its
  * free daily quota is spent or a model 404s, the chain falls through to Gemini.
@@ -147,11 +146,10 @@ export function chainFor(env: Env, tier: AiTier, geminiModel: string, opts: { wo
       ? env.OPENROUTER_TRANSLATE_MODEL || OPENROUTER_DEFAULT_TRANSLATE_MODEL
       : env.OPENROUTER_MODEL || OPENROUTER_DEFAULT_MODEL;
   const openrouter: Provider | null = env.OPENROUTER_API_KEY ? { name: "openrouter", model: orModel, fn: openrouterGenerate } : null;
-  const ollama: Provider | null = env.OLLAMA_API_KEY && !vision ? { name: "ollama", model: env.OLLAMA_MODEL || OLLAMA_DEFAULT_MODEL, fn: ollamaGenerate } : null;
   const order: Array<Provider | null> =
     tier === "light" ? [workersai, groq, gemini, openrouter]
-    : tier === "standard" ? [groq, workersai, gemini, openrouter, ollama]
-    : tier === "heavy" ? [openrouter, gemini, groq, workersai, ...(opts.translate ? [] : [ollama])]
+    : tier === "standard" ? [groq, workersai, gemini, openrouter]
+    : tier === "heavy" ? [openrouter, gemini, groq, workersai]
     : [openrouter, gemini, workersai];
   return order.filter((p): p is Provider => p !== null);
 }

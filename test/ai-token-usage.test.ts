@@ -22,7 +22,7 @@ async function withFetch<T>(impl: typeof fetch, fn: () => Promise<T>): Promise<T
   }
 }
 
-test("OpenAI-compatible (Groq, OpenRouter, Ollama): prompt and completion tokens, with the model", async () => {
+test("OpenAI-compatible (Groq, OpenRouter): prompt and completion tokens, with the model", async () => {
   const seen: TokenUsage[] = [];
   await withFetch((async () => Response.json({
     model: "served/model",

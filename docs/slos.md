@@ -37,7 +37,7 @@ external to this repository and have not been verified here.
 | `ai_provider_attempts` | Number of provider-attempt rows in `v2_ai_usage`. |
 | `ai_fallback_attempt_share` | Provider-attempt rows with `wasFallback = 1`, divided by all provider-attempt rows. It counts attempts, not logical requests that needed fallback. |
 | `error_events` | Count of every row in `v2_error_events`, including exhausted AI chains and non-AI application errors. It has no denominator and is not a Worker HTTP error rate. |
-| Estimated AI cost | Sum of `v2_ai_calls.costMicroUsd`, written per attempt from the provider-reported input/output tokens and the dated, versioned price table `src/domain/aiPrices.ts` (as of 2026-12-16, v1). A model without a verified price has a NULL cost: unknown, not free. Verified: Workers AI (inside the free daily neuron allocation that `ai/budget.ts` enforces) and OpenRouter `:free` models are 0. Not verified (NULL, TODO): Gemini, Groq, Ollama Cloud. The owner AI tab shows 7/30-day cost, cost per active user, per trainer with their clients, the top 10 accounts (rank and role only) and the share of calls with unknown cost. |
+| Estimated AI cost | Sum of `v2_ai_calls.costMicroUsd`, written per attempt from the provider-reported input/output tokens and the dated, versioned price table `src/domain/aiPrices.ts` (as of 2026-12-16, v1). A model without a verified price has a NULL cost: unknown, not free. Verified: Workers AI (inside the free daily neuron allocation that `ai/budget.ts` enforces) and OpenRouter `:free` models are 0. Not verified (NULL, TODO): Gemini, Groq. The owner AI tab shows 7/30-day cost, cost per active user, per trainer with their clients, the top 10 accounts (rank and role only) and the share of calls with unknown cost. |
 | Onboarding funnel | Per account, from state rather than events (`src/domain/funnel.ts`, `src/adapters/d1/funnel.ts`): signup (`v2_accounts.createdAt`) → onboarding started (the `funnel_onboarding_started` event from the bot wizard or Mini App form, or a Mini App draft with an answer) → onboarding finished (`v2_onboarding.status = 'completed'`) → plan activated (a `v2_plans` row that is not `draft`) → first completed workout → second within 7 days of the first. Steps are monotonic: an account that reached a later step counts at every earlier one. Shown at the top of the owner Onboarding tab for the last 30 days' signups and all accounts, with the median days to the first workout. Owner-banned accounts are excluded; trainers are included. |
 
 `onboarded_total` and `active_plans` in the daily rollup are snapshots taken when yesterday is
@@ -90,8 +90,8 @@ in Grafana.
    header, then confirm the checked-in activity dashboard loads without returning account IDs.
 3. Add and route scheduled alerts for availability, HTTP failures, auth checks, and Telegram
    delivery (AI fallback is alerted in-app, see the table above). Keep query definitions and thresholds in version control where possible.
-4. Add D1 request/billing metrics from Cloudflare account analytics. Verify the Gemini, Groq and
-   Ollama prices for the plans the production keys are on and fill them in `src/domain/aiPrices.ts`;
+4. Add D1 request/billing metrics from Cloudflare account analytics. Verify the Gemini and Groq
+   prices for the plans the production keys are on and fill them in `src/domain/aiPrices.ts`;
    until then their calls are counted as unknown cost.
 5. Schedule a production recovery exercise under the [D1 recovery runbook](runbooks/d1-recovery.md).
    A nightly encrypted backup (`d1-backup.yml`, 30-day artifact retention) is restored into a local D1 and

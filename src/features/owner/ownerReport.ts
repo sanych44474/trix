@@ -188,7 +188,6 @@ export async function orAI(db: D1Database, env?: Env, lang: Lang = "en"): Promis
   const PROVIDERS: [string, string, string][] = [
     ["gemini", "Gemini", "GEMINI_API_KEY"],
     ["groq", "Groq (fallback)", "GROQ_API_KEY"],
-    ["ollama", "Ollama (fallback)", "OLLAMA_API_KEY"],
     ["openrouter", "OpenRouter (fallback)", "OPENROUTER_API_KEY"],
     ["workersai", "Workers AI", ""],
   ];

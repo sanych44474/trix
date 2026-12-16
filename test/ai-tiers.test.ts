@@ -7,7 +7,7 @@ import { workersaiGenerate, workersaiText } from "../src/ai/workersai";
 import { newDb } from "./harness";
 import type { Env } from "../src/types";
 
-const allKeys = { AI: {}, GROQ_API_KEY: "g", OPENROUTER_API_KEY: "o", OLLAMA_API_KEY: "l" } as unknown as Env;
+const allKeys = { AI: {}, GROQ_API_KEY: "g", OPENROUTER_API_KEY: "o" } as unknown as Env;
 const names = (tier: Parameters<typeof chainFor>[1], workersai = true, translate = false) =>
   chainFor(allKeys, tier, "gemini-x", { workersai, translate }).map((p) => p.name);
 
@@ -22,10 +22,22 @@ test("tierFor: light / standard / heavy / vision", () => {
 
 test("chainFor: provider order per tier", () => {
   assert.deepEqual(names("light"), ["workersai", "groq", "gemini", "openrouter"]);
-  assert.deepEqual(names("standard"), ["groq", "workersai", "gemini", "openrouter", "ollama"]);
-  assert.deepEqual(names("heavy"), ["openrouter", "gemini", "groq", "workersai", "ollama"]);
+  assert.deepEqual(names("standard"), ["groq", "workersai", "gemini", "openrouter"]);
+  assert.deepEqual(names("heavy"), ["openrouter", "gemini", "groq", "workersai"]);
   assert.deepEqual(names("heavy", true, true), ["openrouter", "gemini", "groq", "workersai"]);
   assert.deepEqual(names("vision"), ["openrouter", "gemini", "workersai"]);
+});
+
+test("chainFor: no tier contains Ollama, even when a legacy OLLAMA_API_KEY is still set; wrangler.toml sets no OLLAMA_ var", async () => {
+  const legacy = { ...(allKeys as unknown as Record<string, unknown>), OLLAMA_API_KEY: "l" } as unknown as Env;
+  for (const tier of ["light", "standard", "heavy", "vision"] as const) {
+    for (const translate of [false, true]) {
+      const chain = chainFor(legacy, tier, "gemini-x", { workersai: true, translate }).map((p) => p.name as string);
+      assert.ok(!chain.includes("ollama"), `${tier}${translate ? " (translate)" : ""} has no ollama`);
+    }
+  }
+  const { readFileSync } = await import("node:fs");
+  assert.ok(!/ollama/i.test(readFileSync("wrangler.toml", "utf8")), "wrangler.toml mentions no Ollama var");
 });
 
 test("chainFor: Workers AI drops out when the budget is spent; missing keys drop providers", () => {

@@ -11,7 +11,7 @@ test("configuredModels covers only providers with a key, fallbacks and vision in
   const env = { GEMINI_API_KEY: "", GROQ_API_KEY: "k", GROQ_MODEL: "a", GROQ_FALLBACK_MODELS: "b, c", OPENROUTER_API_KEY: "k", OPENROUTER_MODEL: "x:free", OPENROUTER_FALLBACK_MODELS: "y:free", OPENROUTER_VISION_MODEL: "v:free", OPENROUTER_TRANSLATE_MODEL: "x:free" } as unknown as Env;
   const c = configuredModels(env);
   assert.equal(c.gemini, undefined);
-  assert.equal(c.ollama, undefined);
+  assert.deepEqual(Object.keys(c).sort(), ["groq", "openrouter"]);
   assert.deepEqual(c.groq, ["a", "b", "c"]);
   assert.deepEqual(c.openrouter, ["x:free", "y:free", "v:free"]);
 });
