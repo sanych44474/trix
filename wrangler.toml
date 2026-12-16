@@ -224,7 +224,7 @@ GEMINI_FALLBACK_MODELS = "gemini-3.5-flash-lite,gemini-2.5-flash,gemini-2.5-flas
 # llama-4 line was retired, and groq.ts fails fast on an unset value rather than guessing a
 # dead id. Re-check with `npm run check:ai-models` — this list rots without warning.
 GROQ_MODEL = "openai/gpt-oss-120b"
-GROQ_FALLBACK_MODELS = "qwen/qwen3.8-27b,qwen/qwen3.6-27b,openai/gpt-oss-20b"
+GROQ_FALLBACK_MODELS = "qwen/qwen3.8-27b,openai/gpt-oss-20b"
 GROQ_VISION_MODEL = ""
 # Workers AI (on-platform, keyless): src/ai/workersai.ts tries WORKERSAI_MODEL (default
 # @cf/openai/gpt-oss-120b), then these, so an unverified new primary can't take the tier down.
@@ -370,7 +370,7 @@ GEMINI_MODEL = "gemini-3.5-flash"
 GEMINI_LIGHT_MODEL = "gemini-3.5-flash-lite"
 GEMINI_FALLBACK_MODELS = "gemini-3.5-flash-lite,gemini-2.5-flash,gemini-2.5-flash-lite,gemini-3.1-flash-lite,gemma-4-26b-a4b-it"
 GROQ_MODEL = "openai/gpt-oss-120b"
-GROQ_FALLBACK_MODELS = "qwen/qwen3.8-27b,qwen/qwen3.6-27b,openai/gpt-oss-20b"
+GROQ_FALLBACK_MODELS = "qwen/qwen3.8-27b,openai/gpt-oss-20b"
 GROQ_VISION_MODEL = ""
 WORKERSAI_FALLBACK_MODELS = "@cf/zai-org/glm-4.7-flash"
 WORKERSAI_DAILY_NEURONS = "8000"

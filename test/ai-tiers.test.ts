@@ -38,8 +38,8 @@ test("chainFor: Workers AI drops out when the budget is spent; missing keys drop
 });
 
 test("estimateNeurons: grows with text and images, unknown models never free", () => {
-  const short = estimateNeurons("@cf/qwen/qwen3-30b-a3b-fp8", "a".repeat(300), "b".repeat(300));
-  const long = estimateNeurons("@cf/qwen/qwen3-30b-a3b-fp8", "a".repeat(3000), "b".repeat(3000));
+  const short = estimateNeurons("@cf/zai-org/glm-4.7-flash", "a".repeat(300), "b".repeat(300));
+  const long = estimateNeurons("@cf/zai-org/glm-4.7-flash", "a".repeat(3000), "b".repeat(3000));
   assert.ok(short > 0 && long > short);
   assert.ok(estimateNeurons("@cf/meta/llama-4-scout-17b-16e-instruct", "x", "y", 1) > estimateNeurons("@cf/meta/llama-4-scout-17b-16e-instruct", "x", "y"));
   assert.ok(estimateNeurons("@cf/unknown/model", "a".repeat(300), "b".repeat(300)) >= short);

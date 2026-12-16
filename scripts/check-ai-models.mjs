@@ -18,6 +18,7 @@
 // wired into a scheduled check or a pre-deploy gate later without further changes.
 import { readFileSync } from "node:fs";
 import { geminiFallbackModels } from "../src/ai/gemini.ts";
+import { missingFromCatalog } from "./lib/catalog.mjs";
 import { GROQ_DEFAULT_MODEL } from "../src/ai/groq.ts";
 import {
   OPENROUTER_DEFAULT_TRANSLATE_MODEL,
@@ -147,8 +148,8 @@ if (process.argv.includes("--catalog")) {
   };
   const report = (title, ids, configured, notes = new Map()) => {
     console.log(`\n== ${title}: ${ids.length} model(s)`);
-    for (const id of ids.slice(0, 40)) console.log(`  ${configured.includes(id) ? "*" : " "} ${id}${notes.get(id) ? `  ${notes.get(id)}` : ""}`);
-    const gone = configured.filter((id) => !ids.includes(id));
+    for (const id of ids.slice(0, 40)) console.log(`  ${configured.flat().includes(id) ? "*" : " "} ${id}${notes.get(id) ? `  ${notes.get(id)}` : ""}`);
+    const gone = missingFromCatalog(configured, ids);
     if (gone.length) console.log(`  !! configured but NOT listed: ${gone.join(", ")}`);
   };
   const safe = async (label, fn) => { try { await fn(); } catch (e) { console.log(`\n== ${label}: catalog unavailable — ${String(e.message ?? e).slice(0, 120)}`); } };

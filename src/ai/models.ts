@@ -43,7 +43,9 @@ export const WORKERSAI_TIER_MODELS: Record<AiTier, string[]> = {
   // [2026-10-29] GLM 4.7 Flash replaces Gemma 3 12B (gone from the Workers AI catalog) and
   // Llama 3.3 70B (205k neurons per 1M output tokens, the costliest here): multilingual, 131k
   // context, and about a sixth of Llama's output rate.
-  light: ["@cf/qwen/qwen3-30b-a3b-fp8", "@cf/zai-org/glm-4.7-flash"],
+  // [2026-12-16] Qwen3 30B was retired on 2026-11-20 (410 Gone). GLM 4.7 Flash leads, with Gemma 4
+  // 26B (Cloudflare's recommended small replacement, a tenth of Qwen 3.8 27B's output rate) behind it.
+  light: ["@cf/zai-org/glm-4.7-flash", "@cf/google/gemma-4-26b-a4b-it"],
   standard: ["@cf/openai/gpt-oss-120b", "@cf/zai-org/glm-4.7-flash"],
   heavy: ["@cf/openai/gpt-oss-120b", "@cf/zai-org/glm-4.7-flash"],
   vision: ["@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/mistralai/mistral-small-3.1-24b-instruct"],
@@ -55,9 +57,9 @@ export const CLEF_MODEL = "@cf/cloudflare/clef-flash";
 
 /** Estimated neurons per 1M input / output tokens (rounded up from the published rates). */
 const NEURONS_PER_M: Record<string, { in: number; out: number }> = {
-  "@cf/qwen/qwen3-30b-a3b-fp8": { in: 5_000, out: 31_000 },
   "@cf/zai-org/glm-4.7-flash": { in: 6_000, out: 37_000 },
   "@cf/openai/gpt-oss-120b": { in: 32_000, out: 69_000 },
+  "@cf/google/gemma-4-26b-a4b-it": { in: 9_100, out: 27_300 },
   "@cf/meta/llama-4-scout-17b-16e-instruct": { in: 25_000, out: 78_000 },
   "@cf/mistralai/mistral-small-3.1-24b-instruct": { in: 32_000, out: 51_000 },
   // Clef decision model ($0.038 per M input tokens, output free; $0.011 per 1,000 neurons).

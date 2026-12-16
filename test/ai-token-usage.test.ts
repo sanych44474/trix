@@ -55,8 +55,8 @@ test("Gemini: prompt and candidate (plus thinking) tokens, with the model that a
 test("Workers AI: the usage block of the binding's answer", async () => {
   const seen: TokenUsage[] = [];
   const env = { AI: { run: async () => ({ response: "ok", usage: { prompt_tokens: 30, completion_tokens: 6, total_tokens: 36 } }) } } as unknown as Env;
-  await workersaiGenerate(env, { system: "s", user: "u", workersaiModels: ["@cf/qwen/qwen3-30b-a3b-fp8"], onUsage: (u) => seen.push(u) });
-  assert.deepEqual(seen, [{ model: "@cf/qwen/qwen3-30b-a3b-fp8", inputTokens: 30, outputTokens: 6, totalTokens: 36 }]);
+  await workersaiGenerate(env, { system: "s", user: "u", workersaiModels: ["@cf/zai-org/glm-4.7-flash"], onUsage: (u) => seen.push(u) });
+  assert.deepEqual(seen, [{ model: "@cf/zai-org/glm-4.7-flash", inputTokens: 30, outputTokens: 6, totalTokens: 36 }]);
 });
 
 test("production path: a coach question answered by Workers AI stores input/output tokens and cost 0", async () => {
