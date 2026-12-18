@@ -7,7 +7,7 @@ import { KEY_MUSCLES, SUGGESTED_EXERCISE, TRACKED_MUSCLES, weeklyMuscleSets, typ
 
 export type Zone = "n" | "b" | "o" | "a"; // none, below MEV, optimal, above MAV
 
-export const ZONE_COLORS: Record<Exclude<Zone, "n">, string> = { b: "#7d879b", o: "#ff5f3d", a: "#ffb020" };
+export const ZONE_COLORS: Record<Exclude<Zone, "n">, string> = { b: "#7d879b", o: "#a8ff46", a: "#ffb020" };
 
 export interface WeeklyReport {
   balance: number; // 0–100: each key muscle's share of its minimum, averaged (abs: trained or not)

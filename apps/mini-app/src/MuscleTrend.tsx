@@ -3,11 +3,12 @@
 // lagging furthest behind its minimum over the last four weeks -- the one worth looking at.
 import { useMemo, useState } from "react";
 import { t, type Key, type Lang } from "./i18n";
+import { chartScale } from "../../../src/domain/chartScale";
 import { MUSCLE_LANDMARKS, TRACKED_MUSCLES, weeklyMuscleSeries, type LoggedDay } from "./logic/muscleLoad";
 
 const W = 320;
 const H = 150;
-const PAD = { top: 8, bottom: 20, left: 4, right: 4 };
+const PAD = { top: 8, bottom: 20, left: 26, right: 4 };
 /** A bar anchored to the baseline with only its top corners rounded (up to 4px). */
 function roundedTop(x: number, base: number, w: number, h: number): string {
   const r = Math.min(4, h / 2, w / 2);
@@ -36,7 +37,9 @@ export function MuscleTrend({ lang, logs, today }: { lang: Lang; logs: LoggedDay
   const num = (n: number) => { const r = Math.round(n * 2) / 2; return lang === "uk" ? String(r).replace(".", ",") : String(r); };
   const dm = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
 
-  const top = Math.max(mav, ...values) * 1.1 || 1;
+  // Round set counts on the left axis (ADR-0021); the scale's top covers the band and the tallest week.
+  const scale = chartScale(0, Math.max(mav, ...values, 1), 4);
+  const top = scale.max;
   const plotH = H - PAD.top - PAD.bottom;
   const y = (v: number) => PAD.top + plotH - (v / top) * plotH;
   const slot = (W - PAD.left - PAD.right) / values.length;
@@ -57,6 +60,10 @@ export function MuscleTrend({ lang, logs, today }: { lang: Lang; logs: LoggedDay
       </label>
       <svg viewBox={`0 0 ${W} ${H}`} className="trend-chart" role="img" aria-label={t(lang, "trend_aria", { muscle: label(slug) })}>
         {mev > 0 && <rect x={PAD.left} width={W - PAD.left - PAD.right} y={y(mav)} height={y(mev) - y(mav)} className="trend-band" rx={4} />}
+        {scale.ticks.map((tk) => <g key={tk}>
+          {tk > 0 && <line x1={PAD.left} x2={W - PAD.right} y1={y(tk)} y2={y(tk)} className="chart-grid" />}
+          <text x={PAD.left - 5} y={y(tk) + 4} className="trend-tick" textAnchor="end">{num(tk)}</text>
+        </g>)}
         <line x1={PAD.left} x2={W - PAD.right} y1={y(0)} y2={y(0)} className="trend-axis" />
         {values.map((v, i) => {
           const x = PAD.left + i * slot + (slot - barW) / 2;

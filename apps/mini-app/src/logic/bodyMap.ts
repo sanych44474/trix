@@ -16,9 +16,9 @@ export const REGION_MUSCLES: Record<Region, Slug[]> = {
   core: ["abs", "obliques"],
 };
 
-export const ZONE_COLORS: Record<Zone, string> = { below: "#7d879b", optimal: "#ff5f3d", above: "#ffb020" };
-export const PRIMARY_COLOR = "#ff5f3d";
-export const SECONDARY_COLOR = "#ffb4a1";
+export const ZONE_COLORS: Record<Zone, string> = { below: "#7d879b", optimal: "#a8ff46", above: "#ffb020" };
+export const PRIMARY_COLOR = "#a8ff46"; // the brand lime (ADR-0021)
+export const SECONDARY_COLOR = "#d4ffa3";
 
 export interface Part { slug: Slug; color: string }
 

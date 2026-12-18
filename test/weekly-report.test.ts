@@ -39,7 +39,7 @@ test("weekly report: a balanced full-body week earns both flags and no focus", (
 
 test("zones round-trip to colours; balance streak counts and resets", () => {
   const zones = TRACKED_MUSCLES.map((s) => (s === "chest" ? "o" : s === "biceps" ? "b" : s === "triceps" ? "a" : "n")).join("");
-  assert.deepEqual(zonesToColors(zones), { chest: "#ff5f3d", biceps: "#7d879b", triceps: "#ffb020" });
+  assert.deepEqual(zonesToColors(zones), { chest: "#a8ff46", biceps: "#7d879b", triceps: "#ffb020" });
   assert.equal(nextBalanceStreak(undefined, true), 1);
   assert.equal(nextBalanceStreak(3, true), 4);
   assert.equal(nextBalanceStreak(3, false), 0);

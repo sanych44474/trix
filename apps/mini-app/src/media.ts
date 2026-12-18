@@ -93,10 +93,10 @@ export function drawWeekCard(lang: Lang, stats: NonNullable<WeekCardResponse["st
   g.fillStyle = "#eef1f6";
   g.font = "700 52px system-ui, -apple-system, sans-serif";
   g.fillText(`🏋️ ${name}`, 56, 130);
-  g.fillStyle = "#ff5f3d";
+  g.fillStyle = "#a8ff46";
   g.font = "400 30px system-ui, -apple-system, sans-serif";
   g.fillText(`${stats.since.slice(5)} → ${stats.until.slice(5)}`, 56, 178);
-  g.strokeStyle = "rgba(255,95,61,.35)";
+  g.strokeStyle = "rgba(168,255,70,.35)";
   g.lineWidth = 2;
   g.beginPath();
   g.moveTo(56, 210);

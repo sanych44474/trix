@@ -38,6 +38,7 @@
     "eval:coach": "node --import tsx scripts/eval-coach.mjs",
     "gen:kotlin-muscles": "node --import tsx scripts/gen-kotlin-muscle-rules.mjs",
     "gen:logger-fixtures": "node --import tsx scripts/gen-logger-fixtures.mjs",
+    "gen:design-tokens": "node --import tsx scripts/gen-design-tokens.mjs",
     "gen:contract-fixtures": "node scripts/gen-contract-fixtures.mjs"
   },
   "dependencies": {

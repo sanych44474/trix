@@ -9,11 +9,11 @@ import app.hacklimits.shared.muscles.ExerciseMuscles
 
 val ZONE_COLORS: Map<String, Color> = mapOf(
     "below" to Color(0xFF7D879B),
-    "optimal" to Color(0xFFFF5F3D),
+    "optimal" to Color(0xFFA8FF46),
     "above" to Color(0xFFFFB020),
 )
-val PRIMARY_COLOR = Color(0xFFFF5F3D)
-val SECONDARY_COLOR = Color(0xFFFFB4A1)
+val PRIMARY_COLOR = Color(0xFFA8FF46) // the brand lime (ADR-0021)
+val SECONDARY_COLOR = Color(0xFFD4FFA3)
 
 val RECOVERY_COLORS: Map<String, Color> = mapOf(
     "recovering" to Color(0xFFEF4444),

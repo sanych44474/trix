@@ -1,5 +1,9 @@
 package app.hacklimits.shared.progress.ui
 
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import app.hacklimits.shared.ui.chart.chartScale
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -7,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,7 +78,11 @@ fun MuscleTrendView(logs: List<LoggedDay>, today: String, uk: Boolean, lookup: M
             picked = key
             bar = null
         }
-        val top = (maxOf(mav.toDouble(), values.maxOrNull() ?: 0.0) * 1.1).takeIf { it > 0 } ?: 1.0
+        // Round set counts on the left axis (ADR-0021); the scale's top covers the band and the tallest week.
+        val scale = chartScale(0.0, maxOf(mav.toDouble(), values.maxOrNull() ?: 0.0, 1.0), 4)
+        val top = scale.max
+        val measurer = rememberTextMeasurer()
+        val tickStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
         val band = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
         val bars = MaterialTheme.colorScheme.primary
         val barsIdle = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
@@ -81,7 +90,7 @@ fun MuscleTrendView(logs: List<LoggedDay>, today: String, uk: Boolean, lookup: M
         Canvas(
             Modifier.fillMaxWidth().height(150.dp).pointerInput(values) {
                 detectTapGestures { tap ->
-                    val plotLeft = 4.dp.toPx()
+                    val plotLeft = 26.dp.toPx()
                     val plotWidth = size.width - plotLeft - 4.dp.toPx()
                     val slot = plotWidth / values.size
                     val index = floor((tap.x - plotLeft) / slot).toInt()
@@ -89,7 +98,7 @@ fun MuscleTrendView(logs: List<LoggedDay>, today: String, uk: Boolean, lookup: M
                 }
             },
         ) {
-            val padLeft = 4.dp.toPx()
+            val padLeft = 26.dp.toPx()
             val padRight = 4.dp.toPx()
             val padTop = 8.dp.toPx()
             val padBottom = 20.dp.toPx()
@@ -99,6 +108,12 @@ fun MuscleTrendView(logs: List<LoggedDay>, today: String, uk: Boolean, lookup: M
             val barW = maxOf(4f, slot - 4f)
             if (mev > 0) {
                 drawRoundRect(band, Offset(padLeft, y(mav.toDouble())), Size(size.width - padLeft - padRight, y(mev.toDouble()) - y(mav.toDouble())), CornerRadius(4.dp.toPx()))
+            }
+            val dash = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx()))
+            for (tick in scale.ticks) {
+                if (tick > 0) drawLine(axis, Offset(padLeft, y(tick)), Offset(size.width - padRight, y(tick)), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+                val label = measurer.measure(formatNumber(tick, uk), tickStyle)
+                drawText(label, topLeft = Offset(padLeft - 5.dp.toPx() - label.size.width, y(tick) - label.size.height / 2f))
             }
             drawLine(axis, Offset(padLeft, y(0.0)), Offset(size.width - padRight, y(0.0)), strokeWidth = 1.dp.toPx())
             values.forEachIndexed { i, v ->
@@ -114,7 +129,7 @@ fun MuscleTrendView(logs: List<LoggedDay>, today: String, uk: Boolean, lookup: M
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().padding(start = 26.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(weekLabel(weekEnd.first()), style = MaterialTheme.typography.labelSmall)
             Text(weekLabel(weekEnd.last()), style = MaterialTheme.typography.labelSmall)
         }

@@ -1,5 +1,6 @@
 // The trainer's first-client checklist (logic/firstClient.ts): shown in the trainer workspace
 // until a first client has an assigned plan, or until the trainer hides it.
+import { Icon } from "./icons";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { t, type Key, type Lang } from "./i18n";
@@ -29,7 +30,7 @@ export function FirstClientChecklist({ lang, clients, onOpenPlan, onInvite }: { 
       <ol className="fc-steps">
         {FIRST_CLIENT_STEPS.map((step) => (
           <li key={step} className={progress.done[step] ? "done" : step === progress.next ? "next" : ""}>
-            <span className="fc-mark" aria-hidden="true">{progress.done[step] ? "✓" : ""}</span>
+            <span className="fc-mark" aria-hidden="true">{progress.done[step] ? <Icon name="check" size={14} /> : null}</span>
             <div>
               <strong>{t(lang, `fc_${step}` as Key)}</strong>
               {step === progress.next && <small>{t(lang, `fc_${step}_hint` as Key)}</small>}

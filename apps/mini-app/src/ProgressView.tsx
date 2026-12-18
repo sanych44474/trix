@@ -1,4 +1,5 @@
 import { recentExerciseNames } from "./logic/bodyMap";
+import { chartScale, scaleFraction } from "../../../src/domain/chartScale";
 import { StravaCard } from "./StravaCard";
 import { WellbeingCard } from "./WellbeingCard";
 import { WeightChart } from "./WeightChart";
@@ -59,22 +60,27 @@ function isoDaysBefore(date: string, n: number): string {
  * package.json), and a handful of sparkline-scale series don't justify adding one. */
 function LineChart({ points, color = "var(--accent)" }: { points: { date: string; v: number }[]; color?: string }) {
   if (points.length < 2) return null;
-  const w = 300;
-  const h = 92;
-  const pad = 8;
-  const values = points.map((p) => p.v);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || 1;
-  const stepX = (w - pad * 2) / (points.length - 1);
-  const coords = points.map((p, i) => ({
-    x: pad + i * stepX,
-    y: h - pad - ((p.v - min) / span) * (h - pad * 2),
-    p,
-  }));
-  return <svg viewBox={`0 0 ${w} ${h}`} className="line-chart" preserveAspectRatio="none" role="img">
+  // Round gridlines with their values on the left and the first/last dates under the plot (ADR-0021),
+  // so the line reads as numbers, not just a shape.
+  const w = 320;
+  const h = 120;
+  const pad = { top: 8, right: 8, bottom: 20, left: 36 };
+  const scale = chartScale(Math.min(...points.map((p) => p.v)), Math.max(...points.map((p) => p.v)), 4);
+  const plotW = w - pad.left - pad.right;
+  const plotH = h - pad.top - pad.bottom;
+  const yOf = (v: number) => pad.top + plotH - scaleFraction(scale, v) * plotH;
+  const stepX = plotW / (points.length - 1);
+  const coords = points.map((p, i) => ({ x: pad.left + i * stepX, y: yOf(p.v), p }));
+  const dm = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
+  return <svg viewBox={`0 0 ${w} ${h}`} className="line-chart" role="img">
+    {scale.ticks.map((t) => <g key={t}>
+      <line className="chart-grid" x1={pad.left} x2={w - pad.right} y1={yOf(t)} y2={yOf(t)} />
+      <text className="chart-tick" x={pad.left - 6} y={yOf(t) + 4} textAnchor="end">{formatNumber(t)}</text>
+    </g>)}
     <polyline points={coords.map((c) => `${c.x},${c.y}`).join(" ")} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
     {coords.map((c) => <circle key={c.p.date} cx={c.x} cy={c.y} r="3" fill={color}><title>{`${c.p.date}: ${formatNumber(c.p.v)}`}</title></circle>)}
+    <text className="chart-tick" x={pad.left} y={h - 4}>{dm(points[0]!.date)}</text>
+    <text className="chart-tick" x={w - pad.right} y={h - 4} textAnchor="end">{dm(points[points.length - 1]!.date)}</text>
   </svg>;
 }
 

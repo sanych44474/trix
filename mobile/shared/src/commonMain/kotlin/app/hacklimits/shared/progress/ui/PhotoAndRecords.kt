@@ -124,7 +124,7 @@ fun RecordsView(records: Records, uk: Boolean) {
                         Text(record.best, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                     }
                     if (expanded && record.points.size > 1) {
-                        LineChart(record.points.map { ChartPoint(it.date, it.v) }, MaterialTheme.colorScheme.primary)
+                        LineChart(record.points.map { ChartPoint(it.date, it.v) }, MaterialTheme.colorScheme.primary, uk = uk)
                     }
                 }
             }

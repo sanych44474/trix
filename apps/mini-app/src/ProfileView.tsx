@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, typedBody } from "./api";
 import { t, type Lang } from "./i18n";
-import { readAccent, readContrast, setAccent, setContrast, type Accent } from "./logic/theme";
+import { readAccent, readContrast, readMode, setAccent, setContrast, setMode, type Accent, type ThemeMode } from "./logic/theme";
 import type { ProfilePayload, RequestBody, SettingsPayload } from "./types";
 import { AuthMethodsCard } from "./AuthMethodsCard";
 
@@ -20,6 +20,7 @@ export function ProfileView({ onBack, lang, onLangChange }: { onBack: () => void
   const [settings, setSettings] = useState<SettingsPayload | null>(null);
   const [contrast, setContrastState] = useState(readContrast);
   const [accent, setAccentState] = useState<Accent>(readAccent);
+  const [mode, setModeState] = useState<ThemeMode>(readMode);
   const [settingsError, setSettingsError] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [actionSaved, setActionSaved] = useState<string | null>(null);
@@ -125,7 +126,7 @@ export function ProfileView({ onBack, lang, onLangChange }: { onBack: () => void
 
     <AuthMethodsCard lang={lang} />
 
-    <section className="card"><div className="section-head"><div><span className="eyebrow">{t(lang, "display_eyebrow")}</span><h2>{t(lang, "display_title")}</h2></div></div><div className="form-field"><span>{t(lang, "accent_label")}</span><div className="segmented accent-pick" role="radiogroup" aria-label={t(lang, "accent_label")}>{(["green", "red"] as const).map((value) => <button key={value} type="button" role="radio" aria-checked={accent === value} disabled={contrast} onClick={() => { setAccent(value); setAccentState(value); }}><i className={`swatch ${value}`} aria-hidden="true" />{t(lang, value === "green" ? "accent_green" : "accent_red")}</button>)}</div></div>{contrast && <p className="muted">{t(lang, "accent_contrast_note")}</p>}<label className="check-row"><input type="checkbox" checked={contrast} onChange={(event) => { setContrast(event.target.checked); setContrastState(event.target.checked); }} /><span>{t(lang, "contrast_toggle_label")}</span></label><p className="muted">{t(lang, "contrast_hint")}</p></section>
+    <section className="card"><div className="section-head"><div><span className="eyebrow">{t(lang, "display_eyebrow")}</span><h2>{t(lang, "display_title")}</h2></div></div><div className="form-field"><span>{t(lang, "theme_label")}</span><div className="segmented" role="radiogroup" aria-label={t(lang, "theme_label")}>{(["dark", "light", "telegram"] as const).map((value) => <button key={value} type="button" role="radio" aria-checked={mode === value} disabled={contrast} onClick={() => { setMode(value); setModeState(value); }}>{t(lang, value === "dark" ? "theme_dark" : value === "light" ? "theme_light" : "theme_telegram")}</button>)}</div></div><div className="form-field"><span>{t(lang, "accent_label")}</span><div className="segmented accent-pick" role="radiogroup" aria-label={t(lang, "accent_label")}>{(["green", "red"] as const).map((value) => <button key={value} type="button" role="radio" aria-checked={accent === value} disabled={contrast} onClick={() => { setAccent(value); setAccentState(value); }}><i className={`swatch ${value}`} aria-hidden="true" />{t(lang, value === "green" ? "accent_lime" : "accent_red")}</button>)}</div></div>{contrast && <p className="muted">{t(lang, "accent_contrast_note")}</p>}<label className="check-row"><input type="checkbox" checked={contrast} onChange={(event) => { setContrast(event.target.checked); setContrastState(event.target.checked); }} /><span>{t(lang, "contrast_toggle_label")}</span></label><p className="muted">{t(lang, "contrast_hint")}</p></section>
 
     {settingsError && <div className="card card-muted"><div className="error-state"><strong>{t(lang, "settings_load_error")}</strong><button className="button button-ghost" onClick={loadSettings}>{t(lang, "retry")}</button></div></div>}
 
