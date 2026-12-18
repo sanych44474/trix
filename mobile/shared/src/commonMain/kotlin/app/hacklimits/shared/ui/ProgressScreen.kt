@@ -337,7 +337,7 @@ private fun LazyListScope.trainTab(vm: ProgressViewModel, s: ProgressViewModel.S
                     active.name,
                     exercises.map { it.name to it.name },
                 ) { vm.selectExercise(it) }
-                LineChart(active.points.map { ChartPoint(it.date, it.e1rm) }, MaterialTheme.colorScheme.primary)
+                LineChart(active.points.map { ChartPoint(it.date, it.e1rm) }, MaterialTheme.colorScheme.primary, uk = uk)
                 active.points.lastOrNull()?.let {
                     MutedText(stringResource(Res.string.pr_strength_latest, formatNumber(it.e1rm, uk), stringResource(Res.string.pr_unit_kg)))
                 }
@@ -516,7 +516,7 @@ private fun LazyListScope.bodyTab(vm: ProgressViewModel, s: ProgressViewModel.St
                 measureLabel(active.key),
                 d.measurements.map { it.key to measureLabel(it.key) },
             ) { vm.selectMeasureKey(it) }
-            LineChart(active.points.map { ChartPoint(it.date, it.v) }, MaterialTheme.colorScheme.tertiary)
+            LineChart(active.points.map { ChartPoint(it.date, it.v) }, MaterialTheme.colorScheme.tertiary, uk = uk)
         }
     }
 

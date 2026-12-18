@@ -28,10 +28,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.hacklimits.shared.progress.muscle.jsRound
+import app.hacklimits.shared.ui.chart.chartScale
+import app.hacklimits.shared.ui.theme.LocalBrandColors
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
@@ -88,27 +93,50 @@ fun SelectField(label: String, selectedLabel: String, options: List<Pair<String,
 /** One data point of a line chart: the label is shown to screen readers. */
 data class ChartPoint(val label: String, val value: Double)
 
-/** Small line chart, the Mini App's LineChart (min..max of the data, a dot per point). */
+/**
+ * Small line chart, the Mini App's LineChart: round gridlines with their values on the left and the first
+ * and last dates underneath (ADR-0021), so the line reads as numbers rather than a bare shape.
+ */
 @Composable
-fun LineChart(points: List<ChartPoint>, color: Color, modifier: Modifier = Modifier) {
+fun LineChart(points: List<ChartPoint>, color: Color, modifier: Modifier = Modifier, uk: Boolean = false) {
     if (points.size < 2) return
     val values = points.map { it.value }
-    val min = values.min()
-    val max = values.max()
-    val span = if (max - min == 0.0) 1.0 else max - min
-    Canvas(modifier.fillMaxWidth().height(92.dp)) {
-        val pad = 8.dp.toPx()
-        val stepX = (size.width - pad * 2) / (points.size - 1)
-        fun y(v: Double) = (size.height - pad - ((v - min) / span) * (size.height - pad * 2)).toFloat()
+    val scale = chartScale(values.min(), values.max(), 4)
+    val measurer = rememberTextMeasurer()
+    val tickStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val grid = LocalBrandColors.current.line
+    Canvas(modifier.fillMaxWidth().height(120.dp)) {
+        val left = 36.dp.toPx()
+        val right = 8.dp.toPx()
+        val top = 8.dp.toPx()
+        val bottom = 20.dp.toPx()
+        val plotW = size.width - left - right
+        val plotH = size.height - top - bottom
+        fun y(v: Double) = (top + plotH - scale.fraction(v) * plotH).toFloat()
+        val dash = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx()))
+        for (tick in scale.ticks) {
+            drawLine(grid, Offset(left, y(tick)), Offset(size.width - right, y(tick)), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+            val label = measurer.measure(formatNumber(tick, uk), tickStyle)
+            drawText(label, topLeft = Offset(left - 6.dp.toPx() - label.size.width, y(tick) - label.size.height / 2f))
+        }
+        val stepX = plotW / (points.size - 1)
         var previous: Offset? = null
         points.forEachIndexed { i, p ->
-            val at = Offset(pad + i * stepX, y(p.value))
+            val at = Offset(left + i * stepX, y(p.value))
             previous?.let { drawLine(color, it, at, strokeWidth = 2.5.dp.toPx()) }
             drawCircle(color, radius = 3.dp.toPx(), center = at)
             previous = at
         }
+        val first = measurer.measure(shortDate(points.first().label), tickStyle)
+        val last = measurer.measure(shortDate(points.last().label), tickStyle)
+        drawText(first, topLeft = Offset(left, size.height - first.size.height))
+        drawText(last, topLeft = Offset(size.width - right - last.size.width, size.height - last.size.height))
     }
 }
+
+/** "2026-12-18" → "18.12"; any other label is shown as it is. */
+internal fun shortDate(label: String): String =
+    if (Regex("""\d{4}-\d{2}-\d{2}.*""").matches(label)) "${label.substring(8, 10)}.${label.substring(5, 7)}" else label
 
 /** The macro donut: protein, fat and carb shares of calories, with the kcal in the middle. */
 @Composable

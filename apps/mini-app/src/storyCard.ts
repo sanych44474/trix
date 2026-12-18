@@ -50,7 +50,7 @@ export function drawStoryCard(card: StoryCard): HTMLCanvasElement {
   for (const line of wrap(g, card.title, W - x * 2)) { g.fillText(line, x, y); y += 124; }
   if (card.highlight) {
     y += 10;
-    g.fillStyle = "#ffb4a1";
+    g.fillStyle = "#a8ff46";
     g.font = `700 60px ${FONT}`;
     for (const line of wrap(g, card.highlight, W - x * 2).slice(0, 3)) { g.fillText(line, x, y); y += 76; }
   }

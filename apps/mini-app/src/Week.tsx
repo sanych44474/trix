@@ -55,7 +55,7 @@ export function WeekCard({ lang, week }: { lang: Lang; week: Week }) {
       <h3 className="week-quests-title">{t(lang, "quests_title", { xp: week.questXp })}</h3>
       <ul className="quest-list">
         {week.quests.map((q) => <li key={q.code} className={q.done ? "quest done" : "quest"}>
-          <span className="quest-mark" aria-hidden="true">{q.done ? "✓" : ""}</span>
+          <span className="quest-mark" aria-hidden="true">{q.done ? <Icon name="check" size={14} /> : null}</span>
           <div><strong>{questText(lang, q)}</strong><div className="progress-track"><span style={{ width: `${Math.min(100, (q.current / Math.max(1, q.target)) * 100)}%` }} /></div></div>
           <small>{fmt(lang, Math.min(q.current, q.target))}/{q.target}</small>
         </li>)}

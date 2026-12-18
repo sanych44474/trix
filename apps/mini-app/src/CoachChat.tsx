@@ -3,6 +3,7 @@
 // and its buttons: plan edits applied through the plan editor (/api/v2/plan) and "send to the
 // team" feedback (/api/v2/coach/feedback). The conversation survives leaving the screen for this
 // app session (sessionStorage).
+import { Icon } from "./icons";
 import { useEffect, useRef, useState } from "react";
 import { api, typedBody } from "./api";
 import { t, type Lang } from "./i18n";
@@ -67,7 +68,7 @@ export function CoachChat({ lang, prefill, onReportInjury }: { lang: Lang; prefi
         {x.actions?.length ? <div className="coach-actions">{x.actions.map((a, i) => {
           const done = x.done?.includes(i);
           return <button type="button" key={i} className={`choice-button${done ? " done" : ""}`} disabled={done || busy !== null} onClick={() => void apply(ti, i, a)}>
-            {done ? `✓ ${a.kind === "feedback" ? t(lang, "coach_feedback_sent") : t(lang, "coach_action_done")}` : busy === `${ti}:${i}` ? "…" : a.label}
+            {done ? <><Icon name="check" size={16} /> {a.kind === "feedback" ? t(lang, "coach_feedback_sent") : t(lang, "coach_action_done")}</> : busy === `${ti}:${i}` ? "…" : a.label}
           </button>;
         })}</div> : null}
         {x.bodySignal && <div className={x.bodySignal.kind === "urgent" ? "save-note error-note body-signal-card" : "save-note warn-note body-signal-card"} role="status">
