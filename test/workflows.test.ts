@@ -114,3 +114,17 @@ test("deploy: the Android release still runs after production when staging was s
   // Without an explicit if, success() also checks deploy's skipped `staging` need and skips this job.
   assert.match(androidJob, /\n {4}if: \$\{\{ !cancelled\(\) && needs\.deploy\.result == 'success' \}\}/);
 });
+
+test("android release: the APK is mirrored to a GitHub Release after the tag, under one stable asset name", () => {
+  const y = read("android-release.yml");
+  const tagAt = y.indexOf("- name: Tag the released commit");
+  const releaseAt = y.indexOf("- name: Attach the APK to a GitHub Release");
+  assert.ok(tagAt > 0 && releaseAt > tagAt, "the release step comes after the tag step");
+  const step = y.slice(releaseAt);
+  // The landing page links to releases/latest/download/trix.apk, so the asset name must not change.
+  assert.match(step, /trix\.apk/);
+  assert.match(step, /gh release view/, "idempotent: an existing release is updated, not an error");
+  assert.match(step, /--latest/);
+  assert.match(step, /sha256sum/, "the checksum is published with the release");
+  assert.match(step, /set -euo pipefail/);
+});
