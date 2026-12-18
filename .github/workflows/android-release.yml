@@ -188,3 +188,24 @@ jobs:
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/android-vc$VERSION_CODE" -f sha="$GITHUB_SHA" >/dev/null
           echo "tagged android-vc$VERSION_CODE ($VERSION_NAME) at ${GITHUB_SHA:0:7}"
+
+      # A free mirror of the APK next to the R2 copy: the landing page links to
+      # releases/latest/download/trix.apk, so one stable URL always serves the newest build.
+      # Idempotent, so a re-run after a partial failure does not stop on an existing release.
+      - name: Attach the APK to a GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          apk=mobile/androidApp/build/outputs/apk/direct/release/androidApp-direct-release.apk
+          cp "$apk" "$RUNNER_TEMP/trix.apk"
+          sha=$(sha256sum "$RUNNER_TEMP/trix.apk" | cut -d' ' -f1)
+          notes="trix for Android $VERSION_NAME (build $VERSION_CODE). SHA-256: $sha"
+          if gh release view "android-vc$VERSION_CODE" >/dev/null 2>&1; then
+            gh release upload "android-vc$VERSION_CODE" "$RUNNER_TEMP/trix.apk" --clobber
+          else
+            gh release create "android-vc$VERSION_CODE" "$RUNNER_TEMP/trix.apk" --title "Android $VERSION_NAME" --notes "$notes" --latest
+          fi
+          echo "release android-vc$VERSION_CODE has trix.apk ($sha)"
