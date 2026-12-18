@@ -1,12 +1,22 @@
-// Display theme: Telegram's own light/dark scheme, or the opt-in high-contrast theme, plus the
-// accent colour (the journal's green, or red) on top of either scheme. Both are preferences of this device, so it lives in localStorage and is mirrored to
+// Display theme: dark lime by default (ADR-0021), light or Telegram's own scheme when the person picks
+// it, or the opt-in high-contrast theme, plus the accent colour (lime, or red) on top of dark or light. Both are preferences of this device, so it lives in localStorage and is mirrored to
 // Telegram DeviceStorage (like the offline queue) to survive the WebView clearing its storage.
 import { mirrorToDevice, restoreFromDevice } from "./deviceStorage";
 import { syncFrameColors } from "../telegram";
 
 export const CONTRAST_KEY = "trix:v2:contrast";
 export const ACCENT_KEY = "trix:v2:accent";
+export const MODE_KEY = "trix:v2:theme-mode";
 export type Theme = "light" | "dark" | "contrast";
+/** What the person chose: the brand's dark (default), light, or whatever Telegram uses. */
+export type ThemeMode = "dark" | "light" | "telegram";
+
+export function readMode(): ThemeMode {
+  try {
+    const v = localStorage.getItem(MODE_KEY);
+    return v === "light" || v === "telegram" ? v : "dark";
+  } catch { return "dark"; }
+}
 export type Accent = "green" | "red";
 
 export function readAccent(): Accent {
@@ -22,16 +32,17 @@ export function readContrast(): boolean {
   try { return localStorage.getItem(CONTRAST_KEY) === "1"; } catch { return false; }
 }
 
-/** High contrast wins over Telegram's scheme; null leaves the stylesheet's prefers-color-scheme default. */
-export function resolveTheme(contrast: boolean, scheme: "light" | "dark" | undefined): Theme | null {
-  return contrast ? "contrast" : scheme ?? null;
+/** High contrast wins; then the chosen mode; "telegram" follows Telegram's scheme (dark when it has none). */
+export function resolveTheme(contrast: boolean, mode: ThemeMode, scheme: "light" | "dark" | undefined): Theme {
+  if (contrast) return "contrast";
+  if (mode === "telegram") return scheme ?? "dark";
+  return mode;
 }
 
 export function applyTheme(): void {
-  const theme = resolveTheme(readContrast(), window.Telegram?.WebApp?.colorScheme);
+  const theme = resolveTheme(readContrast(), readMode(), window.Telegram?.WebApp?.colorScheme);
   const root = document.documentElement;
-  if (theme) root.dataset.theme = theme;
-  else delete root.dataset.theme;
+  root.dataset.theme = theme;
   const accent = resolveAccent(readAccent(), theme);
   if (accent) root.dataset.accent = accent;
   else delete root.dataset.accent;
@@ -47,6 +58,15 @@ export function setContrast(on: boolean): void {
   applyTheme();
 }
 
+export function setMode(mode: ThemeMode): void {
+  try {
+    if (mode === "dark") localStorage.removeItem(MODE_KEY);
+    else localStorage.setItem(MODE_KEY, mode);
+  } catch { /* storage is optional; the theme still applies for this session */ }
+  mirrorToDevice(MODE_KEY);
+  applyTheme();
+}
+
 export function setAccent(accent: Accent): void {
   try {
     if (accent === "red") localStorage.setItem(ACCENT_KEY, "red");
@@ -58,6 +78,6 @@ export function setAccent(accent: Accent): void {
 
 /** When the WebView lost the preferences but DeviceStorage kept them, put them back and repaint. */
 export function restoreContrast(): void {
-  void Promise.all([restoreFromDevice(CONTRAST_KEY), restoreFromDevice(ACCENT_KEY)])
+  void Promise.all([restoreFromDevice(CONTRAST_KEY), restoreFromDevice(ACCENT_KEY), restoreFromDevice(MODE_KEY)])
     .then((restored) => { if (restored.some(Boolean)) applyTheme(); });
 }

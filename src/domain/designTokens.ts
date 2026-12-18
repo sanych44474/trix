@@ -1,4 +1,4 @@
-// The design tokens both apps are drawn with: one dark-lime brand (ADR-0019). The Mini App reads them as
+// The design tokens both apps are drawn with: one dark-lime brand (ADR-0021). The Mini App reads them as
 // CSS custom properties (apps/mini-app/src/tokens.css) and the Android app as Kotlin constants
 // (mobile/.../ui/theme/TokensGenerated.kt); scripts/gen-design-tokens.mjs writes both from this file, and
 // test/design-tokens.test.ts fails while either is stale or a text colour drops below WCAG contrast.

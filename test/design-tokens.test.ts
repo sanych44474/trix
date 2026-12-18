@@ -1,4 +1,4 @@
-// The design tokens both apps are drawn with (src/domain/designTokens.ts, ADR-0019): the generated CSS
+// The design tokens both apps are drawn with (src/domain/designTokens.ts, ADR-0021): the generated CSS
 // and Kotlin match the source, and every text colour is readable on the grounds it is used on.
 import { test } from "node:test";
 import assert from "node:assert/strict";

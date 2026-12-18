@@ -13,8 +13,16 @@ class DisplayAndLogicTest {
         assertEquals(DisplayPrefs(), parseDisplayPrefs(null, null, null))
         assertEquals(DisplayPrefs(), parseDisplayPrefs("purple", "cyan", "0", "sometimes"))
         assertEquals(DisplayPrefs(ThemeMode.DARK, Accent.RED, true), parseDisplayPrefs("dark", "red", "1"))
-        assertEquals(DisplayPrefs(accent = Accent.BLUE, reducedMotion = true), parseDisplayPrefs("system", "blue", "0", "1"))
-        assertEquals(DisplayPrefs(accent = Accent.VIOLET), parseDisplayPrefs("system", "violet", "0", "0"))
+        assertEquals(DisplayPrefs(ThemeMode.SYSTEM, Accent.BLUE, reducedMotion = true), parseDisplayPrefs("system", "blue", "0", "1"))
+        assertEquals(DisplayPrefs(ThemeMode.SYSTEM, Accent.VIOLET), parseDisplayPrefs("system", "violet", "0", "0"))
+    }
+
+    @Test
+    fun darkLimeIsTheDefaultWhateverTheDevice() {
+        // ADR-0021: a fresh install opens dark even on a light phone; SYSTEM is an explicit choice.
+        assertEquals(ThemeMode.DARK, DisplayPrefs().mode)
+        assertEquals(ThemeMode.DARK, parseDisplayPrefs(null, null, null).mode)
+        assertEquals(ResolvedTheme.DARK, DisplayPrefs().resolvedTheme(systemDark = false))
     }
 
     @Test

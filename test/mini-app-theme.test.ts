@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ACCENT_KEY, CONTRAST_KEY, applyTheme, readAccent, readContrast, resolveAccent, resolveTheme, restoreContrast, setAccent, setContrast } from "../apps/mini-app/src/logic/theme";
+import { ACCENT_KEY, CONTRAST_KEY, MODE_KEY, applyTheme, readAccent, readContrast, readMode, resolveAccent, resolveTheme, restoreContrast, setAccent, setContrast, setMode } from "../apps/mini-app/src/logic/theme";
 
 function setup(scheme?: "light" | "dark") {
   const local = new Map<string, string>();
@@ -22,11 +22,28 @@ function setup(scheme?: "light" | "dark") {
   return { local, device, dataset };
 }
 
-test("high contrast wins over Telegram's scheme; without either the stylesheet default stays", () => {
-  assert.equal(resolveTheme(true, "dark"), "contrast");
-  assert.equal(resolveTheme(false, "dark"), "dark");
-  assert.equal(resolveTheme(false, "light"), "light");
-  assert.equal(resolveTheme(false, undefined), null);
+test("dark is the default whatever Telegram uses; light and Telegram's scheme are choices; contrast wins", () => {
+  assert.equal(resolveTheme(false, "dark", "light"), "dark", "the brand default ignores a light Telegram");
+  assert.equal(resolveTheme(false, "light", "dark"), "light");
+  assert.equal(resolveTheme(false, "telegram", "light"), "light");
+  assert.equal(resolveTheme(false, "telegram", undefined), "dark", "no Telegram scheme: dark");
+  assert.equal(resolveTheme(true, "light", "light"), "contrast");
+});
+
+test("the chosen mode is stored (dark by removing it), mirrored to DeviceStorage and applied", () => {
+  const { local, device, dataset } = setup("light");
+  assert.equal(readMode(), "dark");
+  applyTheme();
+  assert.equal(dataset.theme, "dark", "a light Telegram does not override the brand default");
+  setMode("telegram");
+  assert.equal(dataset.theme, "light");
+  assert.equal(local.get(MODE_KEY), "telegram");
+  assert.equal(device.get(MODE_KEY), "telegram");
+  setMode("light");
+  assert.equal(readMode(), "light");
+  setMode("dark");
+  assert.equal(local.has(MODE_KEY), false);
+  assert.equal(dataset.theme, "dark");
 });
 
 test("turning high contrast on and off repaints and is mirrored to DeviceStorage", () => {
@@ -43,22 +60,28 @@ test("turning high contrast on and off repaints and is mirrored to DeviceStorage
   assert.equal(device.has(CONTRAST_KEY), false);
 });
 
-test("off with no Telegram scheme clears the attribute instead of leaving contrast behind", () => {
+test("turning contrast off with no Telegram scheme goes back to dark, not to contrast", () => {
   const { dataset } = setup(undefined);
   setContrast(true);
   assert.equal(dataset.theme, "contrast");
   setContrast(false);
-  assert.equal("theme" in dataset, false);
+  assert.equal(dataset.theme, "dark");
 });
 
 test("a preference the WebView forgot comes back from DeviceStorage and is applied", async () => {
   const { device, dataset } = setup("light");
   device.set(CONTRAST_KEY, "1");
   applyTheme();
-  assert.equal(dataset.theme, "light");
+  assert.equal(dataset.theme, "dark", "nothing local yet: the default");
   restoreContrast();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(dataset.theme, "contrast");
+  device.clear();
+  device.set(MODE_KEY, "light");
+  setContrast(false);
+  restoreContrast();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(dataset.theme, "light", "the chosen mode comes back too");
 });
 
 

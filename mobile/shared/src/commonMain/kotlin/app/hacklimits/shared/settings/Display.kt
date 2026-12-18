@@ -10,7 +10,8 @@ enum class Accent { GREEN, RED, BLUE, VIOLET }
 enum class ResolvedTheme { LIGHT, DARK, CONTRAST }
 
 data class DisplayPrefs(
-    val mode: ThemeMode = ThemeMode.SYSTEM,
+    // Dark lime is the brand default (ADR-0021); SYSTEM follows the device when the person picks it.
+    val mode: ThemeMode = ThemeMode.DARK,
     val accent: Accent = Accent.GREEN,
     val highContrast: Boolean = false,
     val reducedMotion: Boolean = false,
@@ -29,7 +30,7 @@ data class DisplayPrefs(
 
 /** Parses the stored values; anything unknown falls back to the default. */
 fun parseDisplayPrefs(mode: String?, accent: String?, contrast: String?, reducedMotion: String? = null): DisplayPrefs = DisplayPrefs(
-    mode = ThemeMode.entries.firstOrNull { it.name.lowercase() == mode } ?: ThemeMode.SYSTEM,
+    mode = ThemeMode.entries.firstOrNull { it.name.lowercase() == mode } ?: ThemeMode.DARK,
     accent = Accent.entries.firstOrNull { it.name.lowercase() == accent } ?: Accent.GREEN,
     highContrast = contrast == "1",
     reducedMotion = reducedMotion == "1",
