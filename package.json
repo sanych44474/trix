@@ -20,6 +20,7 @@
     "postinstall": "wrangler types && npm run generate:contracts",
     "types": "wrangler types",
     "build:webapp": "node --import tsx scripts/build-webapp.mjs",
+    "measure:webapp": "node scripts/measure-webapp.mjs",
     "build:webapp:v2": "vite build --config apps/mini-app/vite.config.ts",
     "build:webapp:all": "npm run build:webapp && npm run build:webapp:v2",
     "generate:contracts": "npx -y openapi-typescript@7.13.0 packages/contracts/openapi.yaml -o packages/contracts/generated.ts",
