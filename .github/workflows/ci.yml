@@ -52,6 +52,11 @@ jobs:
       - name: Build Mini App shell
         run: npm run build:webapp:all
 
+      # What a phone downloads before the first screen: fails when it grows past
+      # apps/mini-app/size-budget.json (ADR-0022). Prints the sizes either way.
+      - name: Mini App size budget
+        run: npm run measure:webapp -- --check
+
       # Runtime dependencies only. Dev-tool advisories (wrangler's transitive tree) never reach
       # the deployed Worker and must not block a release.
       - name: Audit runtime dependencies

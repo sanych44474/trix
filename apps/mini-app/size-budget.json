@@ -1,0 +1,6 @@
+{
+  "_note": "Gzip bytes the Mini App may download before first render, ~2.5% above what was measured when ADR-0022 set this. Lower it after an optimisation; raise it only on purpose, in review. Checked by scripts/measure-webapp.mjs --check in CI.",
+  "startupJsGzip": 71200,
+  "startupCssGzip": 15600,
+  "largestLazyChunkGzip": 58500
+}

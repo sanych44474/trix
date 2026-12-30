@@ -114,3 +114,11 @@ test("deploy: the Android release still runs after production when staging was s
   // Without an explicit if, success() also checks deploy's skipped `staging` need and skips this job.
   assert.match(androidJob, /\n {4}if: \$\{\{ !cancelled\(\) && needs\.deploy\.result == 'success' \}\}/);
 });
+
+test("ci: the Mini App size budget runs right after the build, on the same job", () => {
+  const y = read("ci.yml");
+  const buildAt = y.indexOf("run: npm run build:webapp:all");
+  const budgetAt = y.indexOf("run: npm run measure:webapp -- --check");
+  assert.ok(buildAt > 0 && budgetAt > buildAt, "the budget check comes after the build step");
+  assert.ok(budgetAt < y.indexOf("\n  unit:"), "and stays in the typecheck/build job");
+});
